@@ -249,6 +249,78 @@ fn forge_launch(version: &str) -> Result<ForgeLaunch, Error> {
     })
 }
 
+/// Gives a level's world folders the NFC spelling `level` has, on macOS. Java 17 and older
+/// (the Java of Minecraft 1.20.4 and older) spell every path with a non-ASCII character in
+/// Unicode NFD there (`sun.nio.fs.MacOSXFileSystem`; Java 20 keeps the spelling it is given
+/// unless `jdk.nio.path.useNormalizationFormD` is set), so `level-name=Dünya` gets a folder
+/// listed as `Du\u{308}nya`. APFS opens it by either spelling, so the server runs, but
+/// backups and images keep only NFC names (`lodestone_image::paths::nfc_problem`) and would
+/// leave the whole world out. So before Java starts, a level folder (and the Bukkit family's
+/// `_nether` and `_the_end` when `split`) listed with another spelling is renamed to
+/// `level`'s, and a level folder that isn't there yet is made with it, which Java then opens
+/// instead of making its own. ASCII names are left alone.
+#[cfg(target_os = "macos")]
+pub(crate) fn name_world_folders_in_nfc(
+    instance_name: &str,
+    root: &Path,
+    level: &str,
+    split: bool,
+) {
+    use std::os::unix::fs::MetadataExt;
+
+    use lodestone_image::paths::nfc_problem;
+
+    if level.is_ascii() || level.contains(['/', '\\']) || nfc_problem(level).is_some() {
+        return;
+    }
+    let mut folders = vec![level.to_string()];
+    if split {
+        folders.push(format!("{level}_nether"));
+        folders.push(format!("{level}_the_end"));
+    }
+    for (i, folder) in folders.iter().enumerate() {
+        let path = root.join(folder);
+        match std::fs::symlink_metadata(&path) {
+            Ok(found) if found.is_dir() => {
+                // the folder's own entry, with the spelling it is listed under
+                let Some(entry) = std::fs::read_dir(root)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .find(|entry| {
+                        entry
+                            .metadata()
+                            .is_ok_and(|m| m.dev() == found.dev() && m.ino() == found.ino())
+                    })
+                else {
+                    continue;
+                };
+                let listed = entry.file_name();
+                let Some(listed) = listed.to_str() else {
+                    continue;
+                };
+                if listed == folder || nfc_problem(listed).is_none() {
+                    continue;
+                }
+                match std::fs::rename(entry.path(), &path) {
+                    Ok(()) => info!(
+                        "[{instance_name}] Renamed the world folder {listed:?} to its NFC spelling {folder:?}, so that backups include it"
+                    ),
+                    Err(e) => warn!(
+                        "[{instance_name}] Failed to rename the world folder {listed:?} to its NFC spelling {folder:?}: {e}"
+                    ),
+                }
+            }
+            Err(e) if i == 0 && e.kind() == std::io::ErrorKind::NotFound => {
+                if let Err(e) = std::fs::create_dir(&path) {
+                    warn!("[{instance_name}] Failed to make the world folder {folder:?}: {e}");
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 impl MinecraftInstance {
     fn state_event(&self, name: &str, state: State, caused_by: &CausedBy, details: &str) -> Event {
         Event {
@@ -490,6 +562,21 @@ impl MinecraftInstance {
         // Again, with the command line that is about to run: code execution may have been
         // turned off since start() checked.
         self.check_command_line(&config)?;
+        // A world folder Java named in NFD would be left out of backups (macOS only).
+        #[cfg(target_os = "macos")]
+        {
+            let level = doc
+                .get("level-name")
+                .filter(|level| !level.is_empty())
+                .unwrap_or(crate::images::layout::DEFAULT_LEVEL_NAME)
+                .to_string();
+            let split = crate::images::layout::server_flavour(&config.flavour).splits_worlds();
+            let (instance_name, root) = (name.to_string(), self.path_to_instance.clone());
+            let _ = tokio::task::spawn_blocking(move || {
+                name_world_folders_in_nfc(&instance_name, &root, &level, split)
+            })
+            .await;
+        }
         let jre = config
             .java_cmd
             .as_ref()
@@ -1434,5 +1521,68 @@ mod tests {
         assert!(forge_launch("").is_err());
         assert!(forge_launch("1").is_err());
         assert!(forge_launch("abc").is_err());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn world_folders_get_the_nfc_spelling() {
+        const NFC: &str = "D\u{fc}nya";
+        const NFD: &str = "Du\u{308}nya";
+        let listed = |root: &Path| {
+            let mut names: Vec<String> = std::fs::read_dir(root)
+                .unwrap()
+                .flatten()
+                .map(|entry| entry.file_name().into_string().unwrap())
+                .collect();
+            names.sort();
+            names
+        };
+
+        // a folder Java 17 made is renamed, with what is in it
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join(NFD).join("region")).unwrap();
+        std::fs::write(root.join(NFD).join("level.dat"), b"level").unwrap();
+        name_world_folders_in_nfc("test", root, NFC, false);
+        assert_eq!(listed(root), [NFC]);
+        assert_eq!(
+            std::fs::read(root.join(NFC).join("level.dat")).unwrap(),
+            b"level"
+        );
+
+        // and so are the Bukkit family's nether and end
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for suffix in ["", "_nether", "_the_end"] {
+            std::fs::create_dir(root.join(format!("{NFD}{suffix}"))).unwrap();
+        }
+        name_world_folders_in_nfc("test", root, NFC, true);
+        assert_eq!(
+            listed(root),
+            [
+                NFC.to_string(),
+                format!("{NFC}_nether"),
+                format!("{NFC}_the_end")
+            ]
+        );
+
+        // a level without a folder gets one in NFC, which Java's NFD spelling then opens
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        name_world_folders_in_nfc("test", root, NFC, false);
+        assert_eq!(listed(root), [NFC]);
+        std::fs::create_dir_all(root.join(NFD)).unwrap();
+        std::fs::write(root.join(NFD).join("level.dat"), b"level").unwrap();
+        assert_eq!(listed(root), [NFC]);
+
+        // ASCII names, and folders already spelled in NFC, are left alone
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        name_world_folders_in_nfc("test", root, "world", false);
+        assert!(listed(root).is_empty());
+        std::fs::create_dir(root.join(NFC)).unwrap();
+        std::fs::write(root.join(NFC).join("level.dat"), b"level").unwrap();
+        name_world_folders_in_nfc("test", root, NFC, false);
+        assert_eq!(listed(root), [NFC]);
     }
 }
