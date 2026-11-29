@@ -656,6 +656,16 @@ fn copy_file_into_zip<W: Write + std::io::Seek>(
     Ok(())
 }
 
+/// `path` (relative to the folder being zipped) as a zip entry name: its parts joined with
+/// `/`, the separator zip names use on every system. `to_string_lossy()` would keep a
+/// Windows path's `\`, which other zip readers take as part of one name.
+fn zip_entry_name(path: &Path) -> String {
+    path.components()
+        .map(|part| part.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
 /// Zips `files` into `dest`. Symbolic links inside folders are skipped, so a link cannot
 /// pull files from outside the folder into the archive.
 pub(crate) fn zip_files_in(
@@ -715,14 +725,14 @@ pub(crate) fn zip_files_in(
 
                 if child_entry.file_type().is_dir() {
                     writer
-                        .add_directory(child_entry_dest.to_string_lossy(), options)
+                        .add_directory(zip_entry_name(child_entry_dest), options)
                         .context(format!(
                             "Failed to create {} in archive",
                             child_entry_path.display()
                         ))?;
                 } else if child_entry.file_type().is_file() {
                     writer
-                        .start_file(child_entry_dest.to_string_lossy(), options)
+                        .start_file(zip_entry_name(child_entry_dest), options)
                         .context(format!(
                             "Failed to create {} in archive",
                             child_entry_path.display()
@@ -1686,6 +1696,35 @@ mod tests {
             tmp.path()
         )
         .is_err());
+    }
+
+    #[test]
+    fn test_zip_entry_names_use_slashes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let world = temp.path().join("world");
+        std::fs::create_dir_all(world.join("region")).unwrap();
+        std::fs::write(world.join("level.dat"), "level").unwrap();
+        std::fs::write(world.join("region").join("r.0.0.mca"), "region").unwrap();
+
+        let zip = zip_files_in(&[&world], &temp.path().join("out.zip"), false, tmp.path()).unwrap();
+        let archive = zip::ZipArchive::new(std::fs::File::open(zip).unwrap()).unwrap();
+        let mut names: Vec<String> = archive
+            .file_names()
+            .map(|name| name.unwrap().into_owned())
+            .collect();
+        names.sort();
+        // `/` on every system: on Windows the names were `world\region\r.0.0.mca`, which
+        // the Launcher's world import refuses and other readers take as one flat name
+        assert_eq!(
+            names,
+            [
+                "world/",
+                "world/level.dat",
+                "world/region/",
+                "world/region/r.0.0.mca"
+            ]
+        );
     }
 
     #[test]
