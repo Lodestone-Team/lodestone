@@ -354,3 +354,33 @@ fn new_bytes_are_what_the_previous_backup_didnt_have() {
     let (_, _, second) = take_image(&store, request(&root, Flavour::Vanilla, &[]));
     assert_eq!(new_bytes(&second, Some(&first)), 8);
 }
+
+/// Java 17 and older name a level's folder in NFD on macOS (`Dünya` as `Du\u{308}nya`), a
+/// name backups can't keep; once its server has started, the folder has the level's NFC
+/// spelling and the world is backed up.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_world_folder_java_named_in_nfd_is_backed_up_once_its_server_started() {
+    let (_dir, store, root) = setup();
+    std::fs::create_dir_all(root.join("Du\u{308}nya/region")).unwrap();
+    std::fs::write(root.join("Du\u{308}nya/level.dat"), b"level").unwrap();
+    std::fs::write(root.join("Du\u{308}nya/region/r.0.0.mca"), b"region").unwrap();
+    crate::implementations::minecraft::server::name_world_folders_in_nfc(
+        "test",
+        &root,
+        "D\u{fc}nya",
+        false,
+    );
+    let mut level = request(&root, Flavour::Vanilla, &[]);
+    level.level_name = "D\u{fc}nya".to_string();
+    let (prepared, _, image) = take_image(&store, level);
+    assert_eq!(
+        paths(&image),
+        [
+            "saves/D\u{fc}nya/level.dat",
+            "saves/D\u{fc}nya/region/r.0.0.mca"
+        ]
+    );
+    assert!(image.withheld.is_empty());
+    assert_eq!(prepared.level_in(&image), Some("D\u{fc}nya".to_string()));
+}
