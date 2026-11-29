@@ -133,6 +133,37 @@ pub fn spec_for(key: &str) -> Option<&'static PropertySpec> {
     PROPERTY_SPECS.iter().find(|spec| spec.key == key)
 }
 
+/// The settings Minecraft 1.13 and older store as the number of their option (0 for the
+/// first): the names came with 18w48a (1.14). Those versions read a name as a bad number
+/// and write the default back over it, so for them only the number works, and 1.14 and
+/// later still read it.
+const NUMBERED: [&str; 2] = ["difficulty", "gamemode"];
+
+/// Whether `raw` is the number of one of `key`'s options, as Minecraft 1.13 and older
+/// store a [`NUMBERED`] setting.
+fn is_option_number(key: &str, kind: PropertyKind, raw: &str) -> bool {
+    let Enum(options) = kind else {
+        return false;
+    };
+    NUMBERED.contains(&key)
+        && !raw.is_empty()
+        && raw.bytes().all(|b| b.is_ascii_digit())
+        && raw.parse::<usize>().is_ok_and(|n| n < options.len())
+}
+
+/// What `kind` takes for `key`: [`PropertyKind::describe`], and for a [`NUMBERED`] setting
+/// the option numbers too.
+fn describe_for(key: &str, kind: PropertyKind) -> String {
+    match kind {
+        Enum(options) if NUMBERED.contains(&key) => format!(
+            "{}, or its number from 0 to {}",
+            kind.describe(),
+            options.len() - 1
+        ),
+        _ => kind.describe(),
+    }
+}
+
 fn bad_request(message: String) -> Error {
     Error {
         kind: ErrorKind::BadRequest,
@@ -209,7 +240,7 @@ impl PropertyKind {
         let invalid = || {
             bad_request(format!(
                 "Invalid value for \"{key}\": expected {}",
-                self.describe()
+                describe_for(key, *self)
             ))
         };
         let raw = match (*self, value) {
@@ -226,7 +257,7 @@ impl PropertyKind {
             (Str | Secret, ConfigurableValue::String(s)) => s.clone(),
             _ => return Err(invalid()),
         };
-        if self.typed_value(&raw).is_none() {
+        if self.typed_value(&raw).is_none() && !is_option_number(key, *self, &raw) {
             return Err(invalid());
         }
         Ok(raw)
@@ -285,7 +316,32 @@ pub fn setting_manifest(key: &str, raw: &str) -> SettingManifest {
             is_secret,
             true,
         ),
-        // Keep values that don't fit (e.g. a legacy numeric gamemode) as text.
+        // A number Minecraft 1.13 and older keep for the option: it stays a number, as
+        // text, since a name would not work there.
+        None if is_option_number(key, spec.kind, raw) => {
+            let Enum(options) = spec.kind else {
+                unreachable!("only enums have option numbers")
+            };
+            let numbers: Vec<String> = options
+                .iter()
+                .enumerate()
+                .map(|(number, option)| format!("{number} for {option}"))
+                .collect();
+            SettingManifest::new_required_value(
+                key.to_string(),
+                spec.name.to_string(),
+                format!(
+                    "{} Minecraft 1.13 and older store it as a number, so it is shown as text: {}.",
+                    spec.description,
+                    numbers.join(", ")
+                ),
+                ConfigurableValue::String(raw.to_string()),
+                None,
+                is_secret,
+                true,
+            )
+        }
+        // Keep other values that don't fit as text.
         None => SettingManifest::new_required_value(
             key.to_string(),
             spec.name.to_string(),
@@ -465,6 +521,23 @@ mod tests {
             "creative"
         );
         assert!(serialize_value("gamemode", &V::Enum("god".into())).is_err());
+        // Minecraft 1.13 and older store these two as the option's number
+        assert_eq!(
+            serialize_value("difficulty", &V::String("3".into())).unwrap(),
+            "3"
+        );
+        assert_eq!(
+            serialize_value("gamemode", &V::String("0".into())).unwrap(),
+            "0"
+        );
+        for number in ["4", "-1", "+1", "1.0", ""] {
+            assert!(
+                serialize_value("difficulty", &V::String(number.into())).is_err(),
+                "{number:?}"
+            );
+        }
+        // other enums take only their names
+        assert!(serialize_value("region-file-compression", &V::String("1".into())).is_err());
         assert!(serialize_value("motd", &V::Boolean(true)).is_err());
         assert_eq!(
             serialize_value("unknown-key", &V::String("x=y".into())).unwrap(),
@@ -484,6 +557,25 @@ mod tests {
         assert_eq!(json["foo"]["is_secret"], false);
         assert_eq!(json["foo"]["name"], "Foo");
         assert_eq!(json["foo"]["value_type"]["type"], "String");
+    }
+
+    #[test]
+    fn option_numbers_are_shown_with_what_they_mean() {
+        let (doc, _) = PropertiesDocument::parse("difficulty=1\ngamemode=survival\n");
+        let json = serde_json::to_value(section_settings(&doc)).unwrap();
+        assert_eq!(
+            json["difficulty"]["value"],
+            serde_json::json!({"type": "String", "value": "1"})
+        );
+        assert_eq!(
+            json["difficulty"]["description"],
+            "The difficulty of the world. Minecraft 1.13 and older store it as a number, so it is shown as text: 0 for peaceful, 1 for easy, 2 for normal, 3 for hard."
+        );
+        // a name keeps its list of options
+        assert_eq!(
+            json["gamemode"]["value"],
+            serde_json::json!({"type": "Enum", "value": "survival"})
+        );
     }
 
     #[test]
