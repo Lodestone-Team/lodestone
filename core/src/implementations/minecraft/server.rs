@@ -4,6 +4,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use color_eyre::eyre::{eyre, Context};
+use lodestone_minecraft::versions::compare_versions;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWriteExt, BufReader};
 use tokio::process::Command;
@@ -147,19 +148,56 @@ fn installer_args_file(path_to_instance: &Path, library: &[&str]) -> std::ffi::O
     arg
 }
 
+/// The `{prefix}*.jar` in `dir` with the newest version in its name. A folder lists its
+/// files in the file system's order (by name on NTFS, by a hash of the name on APFS and
+/// ext4), which says nothing about which is newest.
 async fn find_jar(dir: &Path, prefix: &str) -> Result<PathBuf, Error> {
     let files = list_dir(dir, Some(false))
         .await
         .context(format!("Failed to find {prefix}*.jar"))?;
     files
         .into_iter()
-        .find(|p| {
+        .filter(|p| {
             p.extension().unwrap_or_default() == "jar"
                 && p.file_name()
                     .and_then(|n| n.to_str())
                     .is_some_and(|n| n.starts_with(prefix))
         })
+        .max_by(|a, b| {
+            let name = |p: &PathBuf| {
+                p.file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned()
+            };
+            compare_versions(&name(a), &name(b))
+        })
         .ok_or_else(|| eyre!("Failed to find {prefix}*.jar").into())
+}
+
+/// The jar that starts Forge `build` on Minecraft 1.5 to 1.16. Its installer writes it to
+/// the server's folder as `forge-<build>.jar` (1.12.2 from build 2851 to 1.16),
+/// `forge-<build>-universal.jar` (1.7.10 to the earlier 1.12.2 builds) or
+/// `minecraftforge-universal-<build>.jar` (1.5 and 1.6). The folder can hold another
+/// build's jar as well: a modpack update or restore runs the new build's installer next to
+/// the old one, and an imported folder can keep the jar of an update made before. So the
+/// configured build's own jar is used, and only when it isn't there the newest jar with
+/// the version's `prefix`.
+async fn forge_jar(dir: &Path, prefix: &str, build: &str) -> Result<PathBuf, Error> {
+    for name in [
+        format!("forge-{build}.jar"),
+        format!("forge-{build}-universal.jar"),
+        format!("minecraftforge-universal-{build}.jar"),
+    ] {
+        let path = dir.join(name);
+        if tokio::fs::metadata(&path)
+            .await
+            .is_ok_and(|meta| meta.is_file())
+        {
+            return Ok(path);
+        }
+    }
+    find_jar(dir, prefix).await
 }
 
 /// Whether `cmd` is the `java` of a JRE that Lodestone downloaded (any Java version).
@@ -455,7 +493,7 @@ impl MinecraftInstance {
                 ));
             }
             ForgeLaunch::Jar { prefix } => {
-                let jar = find_jar(&self.path_to_instance, &prefix).await?;
+                let jar = forge_jar(&self.path_to_instance, &prefix, build_version).await?;
                 command.arg("-jar").arg(jar);
             }
         }
@@ -1410,6 +1448,68 @@ mod tests {
             custom(Some("/x/script"), &["-Dx=y"]),
             Some("a custom Java command and Java arguments")
         );
+    }
+
+    #[tokio::test]
+    async fn forge_jar_is_the_configured_builds() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for name in [
+            "forge-1.16.5-36.2.9.jar",
+            "forge-1.16.5-36.2.39.jar",
+            "forge-1.16.5-36.2.42.jar",
+            "forge-1.12.2-14.23.5.2847-universal.jar",
+            "forge-1.12.2-14.23.5.2860.jar",
+            "minecraftforge-universal-1.6.4-9.11.1.1345.jar",
+            "minecraft_server.1.16.5.jar",
+            "forge-installer.jar",
+        ] {
+            std::fs::write(root.join(name), b"").unwrap();
+        }
+        for (prefix, build, jar) in [
+            // a modpack update or restore leaves the other build's jar in the folder
+            (
+                "forge-1.16.5-",
+                "1.16.5-36.2.39",
+                "forge-1.16.5-36.2.39.jar",
+            ),
+            (
+                "forge-1.16.5-",
+                "1.16.5-36.2.42",
+                "forge-1.16.5-36.2.42.jar",
+            ),
+            (
+                "forge-1.12.2-",
+                "1.12.2-14.23.5.2847",
+                "forge-1.12.2-14.23.5.2847-universal.jar",
+            ),
+            (
+                "forge-1.12.2-",
+                "1.12.2-14.23.5.2860",
+                "forge-1.12.2-14.23.5.2860.jar",
+            ),
+            (
+                "minecraftforge",
+                "1.6.4-9.11.1.1345",
+                "minecraftforge-universal-1.6.4-9.11.1.1345.jar",
+            ),
+            // without the build's own jar (Forge updated by hand), the newest one, by
+            // version rather than by name (36.2.9 sorts after 36.2.42 as text)
+            (
+                "forge-1.16.5-",
+                "1.16.5-36.2.30",
+                "forge-1.16.5-36.2.42.jar",
+            ),
+        ] {
+            assert_eq!(
+                forge_jar(root, prefix, build).await.unwrap(),
+                root.join(jar),
+                "{build}"
+            );
+        }
+        assert!(forge_jar(root, "forge-1.8.9-", "1.8.9-11.15.1.2318-1.8.9")
+            .await
+            .is_err());
     }
 
     #[test]
