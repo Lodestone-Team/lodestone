@@ -245,8 +245,8 @@ pub fn unzip_file(
     unzip_file_in(file.as_ref(), unzip_option, path_to_tmp(), None)
 }
 
-/// Extracts `file` (a zip or a gzipped tar archive) to a temporary folder in `tmp_root`,
-/// runs `check_entry` on what was extracted, and moves it to the destination
+/// Extracts `file` (a zip, a gzipped tar archive or a gzipped file) to a temporary folder
+/// in `tmp_root`, runs `check_entry` on what was extracted, and moves it to the destination
 /// `unzip_option` picks. Extraction stops with an error, leaving the destination
 /// untouched, once the archive would expand past [`MAX_UNZIP_BYTES`] or
 /// [`MAX_UNZIP_ENTRIES`], or leave the disk with less than 1 GB free.
@@ -502,6 +502,27 @@ fn extract_tar<R: std::io::Read>(
     Ok(())
 }
 
+/// Whether `block`, the first 512 bytes of a gzipped file, starts a tar archive: a header
+/// whose checksum adds up, or the zeros that end an archive (an empty one). Anything else
+/// is a single gzipped file, such as a server's old logs (`logs/2024-01-01-1.log.gz`).
+fn is_tar_block(block: &[u8]) -> bool {
+    if block.iter().all(|b| *b == 0) {
+        return true;
+    }
+    if block.len() != 512 {
+        return false;
+    }
+    // as `tar` checks a header, with the checksum field itself counted as spaces
+    let sum = block[..148]
+        .iter()
+        .chain(&block[156..])
+        .fold(0, |a, b| a + u32::from(*b))
+        + 8 * 32;
+    tar::Header::from_byte_slice(block)
+        .cksum()
+        .is_ok_and(|cksum| cksum == sum)
+}
+
 /// Like [`unzip_file_in`], keeping to `limits`.
 fn unzip_file_limited(
     file: &Path,
@@ -542,12 +563,29 @@ fn unzip_file_limited(
     let mut budget = UnzipBudget::new(file, tmp_root, limits);
 
     if file_extension == "gz" || file_extension == "tgz" {
+        use std::io::Read;
         let tar_gz =
             std::fs::File::open(file).context(format!("Failed to open file {}", file.display()))?;
-        let tar = GzDecoder::new(tar_gz);
-        let mut archive = Archive::new(tar);
-        archive.set_overwrite(true);
-        extract_tar(&mut archive, file, temp_dest, &mut budget)?;
+        let mut decoder = GzDecoder::new(tar_gz);
+        // the first block tells a gzipped tar archive from a single gzipped file
+        let mut head = Vec::with_capacity(512);
+        (&mut decoder)
+            .take(512)
+            .read_to_end(&mut head)
+            .context(format!("Failed to decompress file {}", file.display()))?;
+        let is_tar = is_tar_block(&head);
+        let mut decompressed = std::io::Cursor::new(head).chain(decoder);
+        if is_tar {
+            let mut archive = Archive::new(decompressed);
+            archive.set_overwrite(true);
+            extract_tar(&mut archive, file, temp_dest, &mut budget)?;
+        } else {
+            // the file it holds, named as the archive is without `.gz`
+            budget.add_entry()?;
+            let mut out_file = std::fs::File::create(temp_dest.join(file_stem))
+                .context("Failed to create an extracted file")?;
+            copy_within_budget(&mut decompressed, &mut out_file, &mut budget)?;
+        }
     } else if file_extension == "zip" {
         let zip =
             std::fs::File::open(file).context(format!("Failed to open file {}", file.display()))?;
@@ -1565,6 +1603,52 @@ mod tests {
             let mode = metadata.permissions().mode() & 0o777;
             assert_eq!(mode & 0o111, 0, "{mode:o}");
         }
+    }
+
+    /// A gzipped file that isn't a tar archive, such as the old logs a server keeps
+    /// (`logs/2024-01-01-1.log.gz`), unzips into the file it holds, within the limits.
+    /// Before, every `.gz` was read as a tar archive, so unzipping one failed.
+    #[test]
+    fn a_gzipped_file_unzips_into_the_file_it_holds() {
+        use std::io::Write;
+        let temp = tempfile::tempdir().unwrap();
+        let tmp = temp.path().join("tmp");
+        let logs = temp.path().join("logs");
+        std::fs::create_dir(&logs).unwrap();
+        let gzip = |name: &str, text: &str| {
+            let path = logs.join(name);
+            let mut encoder = flate2::write::GzEncoder::new(
+                std::fs::File::create(&path).unwrap(),
+                flate2::Compression::default(),
+            );
+            encoder.write_all(text.as_bytes()).unwrap();
+            encoder.finish().unwrap();
+            path
+        };
+        let log =
+            "[12:00:00] [Server thread/INFO]: Done (3.2s)! For help, type \"help\"\n".repeat(20);
+        let gz = gzip("2024-01-01-1.log.gz", &log);
+        let unzipped = unzip_file_in(&gz, UnzipOption::Smart, &tmp, None).unwrap();
+        assert_eq!(unzipped, HashSet::from([logs.join("2024-01-01-1.log")]));
+        assert_eq!(read(logs.join("2024-01-01-1.log")), log.trim());
+        // shorter than a tar header
+        let short = gzip("2024-01-02-1.log.gz", "Stopping server\n");
+        unzip_file_in(&short, UnzipOption::Normal, &tmp, None).unwrap();
+        assert_eq!(read(logs.join("2024-01-02-1.log")), "Stopping server");
+
+        let dest = temp.path().join("dest");
+        let error = unzip_file_limited(
+            &gz,
+            UnzipOption::ToDir(dest.clone()),
+            &tmp,
+            None,
+            &limits(1000, 100),
+        )
+        .unwrap_err();
+        assert!(matches!(error.kind, ErrorKind::BadRequest));
+        assert!(error.to_string().contains("expands to more than"));
+        assert!(!dest.exists());
+        assert_eq!(std::fs::read_dir(&tmp).unwrap().count(), 0);
     }
 
     #[test]
