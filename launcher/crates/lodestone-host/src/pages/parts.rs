@@ -425,7 +425,8 @@ impl Render for TextSetting {
             }))
             .child(
                 SettingRow::new(self.label.clone())
-                    .key(self.id.clone())
+                    // the input is found by `self.id`, so the row needs another
+                    .key(SharedString::from(format!("{}-row", self.id)))
                     .hint_opt(self.hint.clone())
                     .child(div().w(px(240.)).child(self.input.clone()))
                     .when(changed && !self.disabled, |row| {
