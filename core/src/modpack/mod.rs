@@ -256,7 +256,8 @@ fn check_dependencies(
                 "NeoForge {version} is for Minecraft {for_game}, but the pack is for {game}"
             )),
             (None, Some(game)) => Some(format!(
-                "NeoForge {version} for Minecraft {game} is not supported: NeoForge servers                  need Minecraft 1.20.2 or later"
+                "NeoForge {version} for Minecraft {game} is not supported: NeoForge servers \
+                 need Minecraft 1.20.2 or later"
             )),
             _ => None,
         }
