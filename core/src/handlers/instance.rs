@@ -287,6 +287,12 @@ pub(super) async fn spawn_minecraft_instance_creation(
             let (minecraft_instance, done) = match created {
                 Ok(created) => created,
                 Err(e) => {
+                    // the notification only has the top-level message (what is under it
+                    // can name paths), so the log is where the cause is kept
+                    error!(
+                        "Setting up the server {} failed: {:#}",
+                        setup_config.name, e.source
+                    );
                     event_broadcaster.send(Event::new_progression_event_end(
                         event_id,
                         false,
