@@ -689,6 +689,57 @@ async fn a_backup_is_downloaded_as_a_zip() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
+/// The zip's files have the times the snapshot took them with, in local time as a world
+/// backup's zip has them, not the time of the download.
+#[tokio::test]
+async fn a_downloaded_backup_keeps_its_files_times() {
+    use chrono::{Local, TimeZone};
+    let core = core().await;
+    let owner = core.owner().await;
+    let at = Local
+        .with_ymd_and_hms(2024, 6, 1, 12, 34, 56)
+        .earliest()
+        .unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(core.root.join("world/level.dat"))
+        .unwrap()
+        .set_modified(at.into())
+        .unwrap();
+    let id = core.backup(&owner, None).await;
+    let (status, body) = core
+        .call(Method::POST, &format!("/{id}/download"), &owner, None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let download: BackupDownload = serde_json::from_value(body).unwrap();
+    let bytes = core
+        .client
+        .get(format!("{}/file/{}", core.base, download.key))
+        .bearer_auth(&owner)
+        .send()
+        .await
+        .unwrap()
+        .bytes()
+        .await
+        .unwrap();
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes.to_vec())).unwrap();
+    let time = zip
+        .by_name("world/level.dat")
+        .unwrap()
+        .last_modified()
+        .unwrap();
+    assert_eq!(
+        (time.year(), time.month(), time.day()),
+        (2024, 6, 1),
+        "{time:?}"
+    );
+    assert_eq!(
+        (time.hour(), time.minute(), time.second()),
+        (12, 34, 56),
+        "{time:?}"
+    );
+}
+
 #[tokio::test]
 async fn uuids_that_leave_the_store_are_refused() {
     let core = core().await;

@@ -74,6 +74,7 @@ use super::types::{
     BackupInfo, BackupKind, BackupList, BackupPolicy, BackupRecord, BackupUsage, JobKind, Records,
     RestoreRequest, RestoreScope, RunningJob, MAX_NAME_LEN,
 };
+use super::world::writer::zip_time;
 use crate::util::disk::{free_space, require_free_space};
 
 /// At most one manual backup per server in this time.
@@ -2602,12 +2603,21 @@ impl BackupService {
                 if token.is_cancelled() {
                     return Err(cancelled());
                 }
-                let options = zip::write::SimpleFileOptions::default()
+                let mut options = zip::write::SimpleFileOptions::default()
                     .compression_method(zip::CompressionMethod::Deflated)
                     .large_file(file.entry.size >= u32::MAX as u64)
                     .unix_permissions(lodestone_image::store::materialize::placed_mode(
                         file.entry.mode,
                     ));
+                // the file's own time, as a world backup's zip has it, not the download's
+                if let Some(time) = file
+                    .entry
+                    .modified
+                    .and_then(restore::time_from_ns)
+                    .and_then(zip_time)
+                {
+                    options = options.last_modified_time(time);
+                }
                 zip.start_file(file.disk.as_str(), options)
                     .context("Failed to write the zip")?;
                 store
