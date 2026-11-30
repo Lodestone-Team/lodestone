@@ -336,7 +336,7 @@ pub fn needs_large_file(size: u64) -> bool {
 /// A file's time as a zip has it (to the even second, from 1980); `None` before that. In
 /// the core's local time, as Finder, Explorer and unzip read a zip's DOS time fields, so a
 /// world unzipped by hand shows the times its files had.
-pub(super) fn zip_time(time: SystemTime) -> Option<zip::DateTime> {
+pub(crate) fn zip_time(time: SystemTime) -> Option<zip::DateTime> {
     use chrono::{Datelike, Timelike};
     let time: chrono::DateTime<chrono::Local> = time.into();
     zip::DateTime::from_date_and_time(

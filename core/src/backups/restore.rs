@@ -780,7 +780,7 @@ fn write_files(
     Ok(())
 }
 
-fn time_from_ns(ns: i64) -> Option<std::time::SystemTime> {
+pub(super) fn time_from_ns(ns: i64) -> Option<std::time::SystemTime> {
     let magnitude = Duration::from_nanos(ns.unsigned_abs());
     if ns >= 0 {
         std::time::UNIX_EPOCH.checked_add(magnitude)
