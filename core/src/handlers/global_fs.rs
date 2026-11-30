@@ -1138,7 +1138,8 @@ async fn upload_file(
 
 /// Builds a `Content-Disposition: attachment` value naming the file at `path`. Characters
 /// that are not printable ASCII, and quotes and backslashes, are replaced so the header is
-/// always valid.
+/// always valid; a name that loses any is also given whole in `filename*`, percent-encoded
+/// UTF-8 (RFC 6266), which browsers save the file under.
 fn attachment_header(path: &std::path::Path) -> String {
     attachment_header_named(
         &path
@@ -1150,7 +1151,7 @@ fn attachment_header(path: &std::path::Path) -> String {
 
 /// [`attachment_header`] with the name `name`.
 fn attachment_header_named(name: &str) -> String {
-    let name: String = name
+    let printable: String = name
         .chars()
         .map(|c| {
             if (c.is_ascii_graphic() || c == ' ') && c != '"' && c != '\\' {
@@ -1160,7 +1161,21 @@ fn attachment_header_named(name: &str) -> String {
             }
         })
         .collect();
-    format!("attachment; filename=\"{name}\"")
+    if printable == name {
+        return format!("attachment; filename=\"{printable}\"");
+    }
+    // RFC 5987's `attr-char`s as they are, every other byte as `%XX`
+    let encoded: String = name
+        .bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"!#$&+-.^_`|~".contains(&b) {
+                char::from(b).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect();
+    format!("attachment; filename=\"{printable}\"; filename*=UTF-8''{encoded}")
 }
 
 async fn download(
@@ -1383,13 +1398,13 @@ mod tests {
         );
         assert_eq!(
             attachment_header(std::path::Path::new("/a/we\"ird wörld.zip")),
-            "attachment; filename=\"we_ird w_rld.zip\""
+            "attachment; filename=\"we_ird w_rld.zip\"; filename*=UTF-8''we%22ird%20w%C3%B6rld.zip"
         );
         // `\` is part of the name on Unix, and a path separator on Windows
         #[cfg(unix)]
         assert_eq!(
             attachment_header(std::path::Path::new("/a/we\\ird.zip")),
-            "attachment; filename=\"we_ird.zip\""
+            "attachment; filename=\"we_ird.zip\"; filename*=UTF-8''we%5Cird.zip"
         );
         #[cfg(windows)]
         assert_eq!(
@@ -1400,6 +1415,29 @@ mod tests {
             attachment_header(std::path::Path::new("/")),
             "attachment; filename=\"unknown\""
         );
+    }
+
+    /// A name with letters outside ASCII (a world called "Été" or "我的世界") is also sent
+    /// whole, in `filename*`, which browsers save the download under. Before, only the
+    /// stand-in was sent, so the file was saved as `_t_ 2.zip` or `____.zip`.
+    #[test]
+    fn a_download_keeps_letters_outside_ascii_in_its_name() {
+        assert_eq!(
+            attachment_header_named("我的世界.zip"),
+            "attachment; filename=\"____.zip\"; filename*=UTF-8''%E6%88%91%E7%9A%84%E4%B8%96%E7%95%8C.zip"
+        );
+        assert_eq!(
+            attachment_header(std::path::Path::new("/a/Été 2.zip")),
+            "attachment; filename=\"_t_ 2.zip\"; filename*=UTF-8''%C3%89t%C3%A9%202.zip"
+        );
+        // and the header stays valid
+        for name in ["我的世界.zip", "Été 2.zip", "a\"b\\c\n.zip"] {
+            let header = attachment_header_named(name);
+            assert!(
+                axum::http::HeaderValue::from_str(&header).is_ok(),
+                "{header}"
+            );
+        }
     }
 
     #[test]
