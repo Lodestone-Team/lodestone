@@ -233,6 +233,40 @@ async fn an_image_goes_with_the_last_backup_that_names_it() {
     assert!(!images.has_object(&level_1.sha256, level_1.size));
 }
 
+/// The collection a delete asks for keeps what was written within the store's grace, so
+/// the files of a backup deleted soon after it was taken would stay until something else
+/// asked for one: deleting a backup, or the server, asks again once past the grace.
+#[tokio::test]
+async fn a_backup_deleted_soon_after_it_was_taken_is_collected_once_past_the_grace() {
+    let dir = tempfile::tempdir().unwrap();
+    let service = service(dir.path());
+    let root = dir.path().join("server");
+    let image = backed_up(&service, &root, b"level 1");
+    service
+        .store
+        .save_records(
+            &uuid(),
+            &Records {
+                backups: vec![record("b1", &image.id, BackupKind::Manual, 1)],
+                scheduled_since_full: 0,
+            },
+        )
+        .unwrap();
+    let delayed = || service.images.delayed_gc_requests();
+    service.delete(&uuid(), "b1").await.unwrap();
+    // a collection now keeps its files: they are new
+    service.images.collect_blocking().unwrap();
+    let level = image
+        .entries
+        .iter()
+        .find(|e| e.path.as_str() == "saves/world/level.dat")
+        .unwrap();
+    assert!(service.image_store().has_object(&level.sha256, level.size));
+    assert_eq!(delayed(), 1);
+    service.delete_server(&uuid()).await.unwrap();
+    assert_eq!(delayed(), 2);
+}
+
 /// A data image no record names (a crash between its manifest and its record, or a
 /// `backups.json` that went missing) is listed as a backup again, never deleted: it holds a
 /// whole copy of the server. Content images and unreadable manifests are left as they are.
