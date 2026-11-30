@@ -34,7 +34,9 @@ pub async fn change_core_name(
             source: eyre!("Not authorized to change core name"),
         });
     }
-    if new_name.len() > 32 {
+    // in characters, as the Host and the dashboard count them: not in bytes, which a
+    // name with letters outside ASCII (Çağrı, 我的) has more of
+    if new_name.chars().count() > 32 {
         return Err(Error {
             kind: ErrorKind::BadRequest,
             source: eyre!("Name too long"),
@@ -350,4 +352,58 @@ pub fn get_global_settings_routes(state: AppState) -> Router {
             put(change_check_modpack_updates),
         )
         .with_state(state)
+}
+
+#[cfg(test)]
+mod tests {
+    use reqwest::StatusCode;
+    use serde_json::json;
+
+    use crate::{
+        auth::user::User,
+        events::CausedBy,
+        test_util::{serve_api, test_app_state},
+        GlobalSettingsData,
+    };
+
+    /// Renames the core as its owner, and gives the answer's status and the name after.
+    async fn rename(name: &str) -> (StatusCode, String) {
+        crate::test_util::install_crypto_provider();
+        let dir = tempfile::tempdir().unwrap();
+        let state = test_app_state(dir.path(), GlobalSettingsData::default()).await;
+        let owner = User::new("owner".into(), "pw", true, false, Default::default());
+        state
+            .users_manager
+            .write()
+            .await
+            .add_user(owner.clone(), CausedBy::System)
+            .await
+            .unwrap();
+        let base = serve_api(state.clone()).await;
+        let status = reqwest::Client::new()
+            .put(format!("{base}/global_settings/name"))
+            .bearer_auth(owner.create_jwt().unwrap().to_string())
+            .json(&json!(name))
+            .send()
+            .await
+            .unwrap()
+            .status();
+        let name_after = state.global_settings.lock().await.core_name();
+        (status, name_after)
+    }
+
+    #[tokio::test]
+    async fn core_names_are_limited_to_32_characters_not_bytes() {
+        // 29 characters, 35 bytes: as the Host and the dashboard count it, it fits
+        let turkish = "Çağrı'nın Lodestone Çekirdeği";
+        assert_eq!(rename(turkish).await, (StatusCode::OK, turkish.to_string()));
+        let chinese = "我的服务器核心".repeat(4);
+        assert_eq!(rename(&chinese).await, (StatusCode::OK, chinese.clone()));
+
+        let (status, name) = rename(&"x".repeat(33)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_ne!(name, "x".repeat(33));
+        assert_eq!(rename(&"界".repeat(33)).await.0, StatusCode::BAD_REQUEST);
+        assert_eq!(rename("").await.0, StatusCode::BAD_REQUEST);
+    }
 }
