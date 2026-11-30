@@ -110,7 +110,8 @@ pub fn mojang_version_id(version: &str) -> String {
     version.replace('_', "-")
 }
 
-/// The manifest entry of `version`, which may use Forge's '_' naming.
+/// The manifest entry of `version`, which may use Forge's '_' naming. Some of Mojang's own
+/// ids have an '_' (23w13a_or_b), so `version` itself is looked for first.
 pub fn find_mojang_version<'a>(
     versions: &'a [MojangVersion],
     version: &str,
@@ -118,7 +119,8 @@ pub fn find_mojang_version<'a>(
     let id = mojang_version_id(version);
     versions
         .iter()
-        .find(|v| v.id == id)
+        .find(|v| v.id == version)
+        .or_else(|| versions.iter().find(|v| v.id == id))
         .ok_or_else(|| Error::NotFound(format!("Minecraft version {version} does not exist")))
 }
 
@@ -174,6 +176,25 @@ mod tests {
     fn test_mojang_version_id() {
         assert_eq!(mojang_version_id("1.7.10_pre4"), "1.7.10-pre4");
         assert_eq!(mojang_version_id("1.20.1"), "1.20.1");
+    }
+
+    #[test]
+    fn versions_whose_own_id_has_an_underscore_are_found() {
+        let versions: Vec<MojangVersion> = fixture(
+            r#"[
+                { "id": "23w13a_or_b", "type": "snapshot", "url": "https://piston-meta.mojang.com/v1/packages/1229ffb9094789815f9d947659d9cf0ac9ff48f8/23w13a_or_b.json" },
+                { "id": "1.7.10-pre4", "type": "snapshot", "url": "u" }
+            ]"#,
+        );
+        assert_eq!(
+            find_mojang_version(&versions, "23w13a_or_b").unwrap().id,
+            "23w13a_or_b"
+        );
+        // Forge's name still finds Mojang's
+        assert_eq!(
+            find_mojang_version(&versions, "1.7.10_pre4").unwrap().id,
+            "1.7.10-pre4"
+        );
     }
 
     #[test]
