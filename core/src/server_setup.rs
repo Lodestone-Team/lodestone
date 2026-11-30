@@ -180,7 +180,10 @@ impl ServerSetup for FakeSetup {
         use crate::implementations::minecraft::RestoreConfig;
         self.installed.lock().unwrap().push(config.clone());
         if self.fail.load(std::sync::atomic::Ordering::SeqCst) {
-            return Err(eyre!("The server jar couldn't be downloaded (a test's failure)").into());
+            // with a cause under it, as a real failure has
+            return Err(eyre!("connection refused (a test's failure)")
+                .wrap_err("The server jar couldn't be downloaded")
+                .into());
         }
         MinecraftInstance::create_instance_files(&path, &config).await?;
         tokio::fs::write(path.join("server.jar"), b"fake server jar")

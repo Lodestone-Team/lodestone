@@ -681,6 +681,98 @@ async fn a_folder_becomes_a_server_without_the_network() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
+/// What the core's log writes, kept for a test to read.
+#[derive(Clone, Default)]
+struct CapturedLog(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl CapturedLog {
+    fn text(&self) -> String {
+        String::from_utf8_lossy(&self.0.lock().unwrap()).into_owned()
+    }
+}
+
+impl std::io::Write for CapturedLog {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for CapturedLog {
+    type Writer = CapturedLog;
+
+    fn make_writer(&'a self) -> Self::Writer {
+        self.clone()
+    }
+}
+
+/// A server whose setup fails in the background says why in the core's log. The toast
+/// and the notification only get the top-level message ("The server jar couldn't be
+/// downloaded"), since what is under it can name paths (`Error`'s serialization), so the
+/// log is the only place the cause is kept.
+#[tokio::test]
+async fn a_failed_setup_logs_its_cause() {
+    use crate::implementations::minecraft::SetupConfig;
+    init_paths();
+    let log = CapturedLog::default();
+    let _logging = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_writer(log.clone())
+            .with_ansi(false)
+            .finish(),
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = test_app_state(dir.path(), GlobalSettingsData::default()).await;
+    let setup = std::sync::Arc::new(crate::server_setup::FakeSetup::default());
+    setup.fail.store(true, std::sync::atomic::Ordering::SeqCst);
+    state.server_setup = setup.clone();
+    let owner = crate::handlers::util::AuthedUser(User::new(
+        "owner".into(),
+        "pw",
+        true,
+        false,
+        Default::default(),
+    ));
+    let config = SetupConfig {
+        name: "Fails".into(),
+        version: "1.21.1".into(),
+        flavour: Flavour::Vanilla,
+        port: 25623,
+        cmd_args: Vec::new(),
+        description: None,
+        min_ram: None,
+        max_ram: None,
+        auto_start: None,
+        restart_on_crash: None,
+        backup_period: None,
+        modpack: None,
+        accept_eula: false,
+    };
+    crate::handlers::instance::spawn_minecraft_instance_creation(
+        state.clone(),
+        &owner,
+        config,
+        "Setting up Minecraft server Fails".into(),
+        10.0,
+        None,
+    )
+    .await
+    .unwrap();
+    crate::test_util::wait_until("the unfinished server is deleted", || async {
+        log.text().contains("a server whose creation didn't finish")
+    })
+    .await;
+    let text = log.text();
+    assert!(
+        text.contains("The server jar couldn't be downloaded: connection refused"),
+        "{text}"
+    );
+}
+
 /// A new server through the creation flow `POST /instance/create/{game_type}` hands to
 /// (the route itself first reads Mojang's version list, which a test doesn't reach): the
 /// server setup installs it (here the fake, which downloads nothing), the EULA is accepted
