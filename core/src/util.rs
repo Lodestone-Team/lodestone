@@ -21,6 +21,7 @@ use ts_rs::TS;
 use flate2::read::GzDecoder;
 use tar::Archive;
 
+use crate::backups::world::writer::needs_large_file;
 use crate::error::{Error, ErrorKind};
 use crate::prelude::path_to_tmp;
 
@@ -674,14 +675,15 @@ pub(crate) fn zip_files_in(
         .context("Failed to create temporary file for zipping")?;
 
     let mut writer = zip::ZipWriter::new(tmp_archive.as_file());
+    // a file near or past 4 GiB also gets zip64's large file fields (see
+    // [`needs_large_file`]), without which zip stops writing it at 4 GiB
     let options = zip::write::SimpleFileOptions::default().unix_permissions(0o775);
     for entry_path in files.iter().map(|f| f.as_ref()) {
-        let file_type = std::fs::symlink_metadata(entry_path)
-            .context(format!(
-                "Failed to read metadata of {}",
-                entry_path.display()
-            ))?
-            .file_type();
+        let metadata = std::fs::symlink_metadata(entry_path).context(format!(
+            "Failed to read metadata of {}",
+            entry_path.display()
+        ))?;
+        let file_type = metadata.file_type();
         let entry_name = entry_path
             .file_name()
             .ok_or_else(|| eyre!("File to zip has no name"))?
@@ -721,8 +723,18 @@ pub(crate) fn zip_files_in(
                             child_entry_path.display()
                         ))?;
                 } else if child_entry.file_type().is_file() {
+                    let size = child_entry
+                        .metadata()
+                        .context(format!(
+                            "Failed to read metadata of {}",
+                            child_entry_path.display()
+                        ))?
+                        .len();
                     writer
-                        .start_file(child_entry_dest.to_string_lossy(), options)
+                        .start_file(
+                            child_entry_dest.to_string_lossy(),
+                            options.large_file(needs_large_file(size)),
+                        )
                         .context(format!(
                             "Failed to create {} in archive",
                             child_entry_path.display()
@@ -731,6 +743,7 @@ pub(crate) fn zip_files_in(
                 }
             }
         } else if file_type.is_file() {
+            let options = options.large_file(needs_large_file(metadata.len()));
             writer.start_file(entry_name, options).context(format!(
                 "Failed to create {} in archive",
                 entry_path.display()
@@ -1686,6 +1699,39 @@ mod tests {
             tmp.path()
         )
         .is_err());
+    }
+
+    /// A folder with a file of 4 GiB or more (a plugin's database, say) zips, for the Files
+    /// tab's Zip and a folder's download: the file gets zip64's large file fields, without
+    /// which zip stops writing it at 4 GiB. Zips 4 GiB of zeros from a sparse file, so run
+    /// it by hand (`cargo test -p lodestone_core --no-default-features
+    /// a_folder_with_a_file_of_4_gib_or_more_zips -- --ignored`).
+    #[cfg(unix)]
+    #[test]
+    #[ignore = "zips 4 GiB, about a minute in a debug build"]
+    fn a_folder_with_a_file_of_4_gib_or_more_zips() {
+        let tmp = tempfile::tempdir().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let folder = temp.path().join("CoreProtect");
+        std::fs::create_dir(&folder).unwrap();
+        let size = u64::from(u32::MAX) + 1;
+        std::fs::File::create(folder.join("database.db"))
+            .unwrap()
+            .set_len(size)
+            .unwrap();
+
+        let zip = zip_files_in(
+            &[&folder],
+            &temp.path().join("CoreProtect.zip"),
+            false,
+            tmp.path(),
+        )
+        .unwrap();
+        let mut archive = zip::ZipArchive::new(std::fs::File::open(&zip).unwrap()).unwrap();
+        assert_eq!(
+            archive.by_name("CoreProtect/database.db").unwrap().size(),
+            size
+        );
     }
 
     #[test]
