@@ -893,7 +893,8 @@ impl InstanceSettingsPage {
                 let on = matches!(value, Some(ConfigurableValue::Boolean(true)));
                 let changed = key.clone();
                 row.child(
-                    Toggle::new(row_id, on)
+                    // its own id, as the enum's `-select`: the row already has `row_id`
+                    Toggle::new(SharedString::from(format!("{row_id}-toggle")), on)
                         .label(setting.name.clone())
                         .disabled(!mutable || saving)
                         .on_change(cx.listener(move |this, on: &bool, _, cx| {
