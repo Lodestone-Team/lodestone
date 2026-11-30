@@ -12,8 +12,9 @@ use launcher_core::cores::admin::{
 };
 use lodestone_ui::{
     components::{
-        Align, Button, ButtonSize, ButtonVariant, Dropdown, Icon, IconButton, ListRow,
-        PowerButtons, power_name, settings::popover_panel, text_tooltip,
+        Accessible as _, Align, Button, ButtonSize, ButtonVariant, Dropdown, Icon, IconButton,
+        KeyboardFocus as _, ListRow, PowerButtons, a11y::Role, power_name, settings::popover_panel,
+        text_tooltip,
     },
     theme::{Color, colors, ink, px, radius, text, weights},
 };
@@ -246,8 +247,16 @@ pub fn render(shell: &HostShell, cx: &mut Context<HostShell>) -> impl IntoElemen
             .iter()
             .map(|instance| {
                 let uuid = instance.uuid.clone();
+                let id = gpui::SharedString::from(format!("instance-row-{uuid}"));
+                let selected = selected_uuid.as_deref() == Some(uuid.as_str());
                 div()
-                    .id(gpui::SharedString::from(format!("instance-row-{uuid}")))
+                    .id(id.clone())
+                    // a row like `ListRow`'s, so assistive technology and the keyboard can
+                    // open a server too
+                    .accessible(Role::ListItem, id, instance.name.clone())
+                    .aria_selected(selected)
+                    .aria_description(state_name(instance.state))
+                    .keyboard_focus()
                     .flex()
                     .items_center()
                     .gap(px(8.))
@@ -258,9 +267,7 @@ pub fn render(shell: &HostShell, cx: &mut Context<HostShell>) -> impl IntoElemen
                     .text_size(text::MEDIUM)
                     .text_color(ink::text())
                     .hover(|style| style.bg(colors::GRAY_700))
-                    .when(selected_uuid.as_deref() == Some(uuid.as_str()), |this| {
-                        this.bg(colors::GRAY_750)
-                    })
+                    .when(selected, |this| this.bg(colors::GRAY_750))
                     .child(crate::instance_icons::game_icon(
                         format!("instance-icon-{uuid}"),
                         &instance.game_type,
@@ -282,7 +289,7 @@ pub fn render(shell: &HostShell, cx: &mut Context<HostShell>) -> impl IntoElemen
                             .child(dot(state_color(instance.state)))
                             .tooltip(text_tooltip(state_name(instance.state))),
                     )
-                    .on_click(cx.listener(move |this, _, _, cx| this.select(&uuid, cx)))
+                    .on_press(cx.listener(move |this, _, _, cx| this.select(&uuid, cx)))
                     .into_any_element()
             })
             .chain(state.creating.iter().map(|creating| {
