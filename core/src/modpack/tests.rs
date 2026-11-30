@@ -188,7 +188,7 @@ fn reports_unsupported_packs() {
         // NeoForge for 1.20.1 was a Forge fork
         (
             json!({"minecraft": "1.20.1", "neoforge": "47.1.106"}),
-            "1.20.2 or later",
+            "NeoForge servers need Minecraft 1.20.2 or later",
         ),
         (
             json!({"minecraft": "1.20.1", "forge": "47.2.0/../x"}),
