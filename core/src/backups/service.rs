@@ -55,6 +55,7 @@ use crate::event_broadcaster::EventBroadcaster;
 use crate::events::{
     CausedBy, Event, ProgressionEndValue, ProgressionEventID, ProgressionStartValue,
 };
+use crate::images::gc::AFTER_GRACE;
 use crate::images::recorder::INITIAL_LABEL;
 use crate::images::{blocking, ImageService, InstanceContext, Operation};
 use crate::implementations::minecraft::MinecraftInstance;
@@ -1204,6 +1205,9 @@ impl BackupService {
         };
         if removed || pruned > 0 {
             self.images.request_gc();
+            // and again once past the store's grace, which keeps what a backup wrote for an
+            // hour, deleted or not
+            self.images.request_gc_after(AFTER_GRACE);
         }
         Ok((deleted, failure))
     }
@@ -1241,6 +1245,7 @@ impl BackupService {
             .unwrap_or_else(|e| e.into_inner())
             .remove(uuid);
         self.images.request_gc();
+        self.images.request_gc_after(AFTER_GRACE);
         Ok(())
     }
 
