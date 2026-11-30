@@ -166,6 +166,9 @@ pub struct FilesPage {
     /// While the divider is dragged: where the drag started, and the width then.
     resizing: Option<(Pixels, f32)>,
     menu: Option<Menu>,
+    /// The Add/Remove button's bottom left corner, from the last paint: where its menu
+    /// opens for assistive technology, whose click has no position.
+    add_remove_at: Option<Point<Pixels>>,
     dialog: DialogSlot<FilesPage, FilesDialog>,
     name_input: Entity<TextInput>,
     dialog_error: Option<String>,
@@ -266,6 +269,7 @@ impl FilesPage {
             list_width,
             resizing: None,
             menu: None,
+            add_remove_at: None,
             dialog: DialogSlot::new(|this: &mut FilesPage| &mut this.dialog),
             name_input,
             dialog_error: None,
@@ -2287,6 +2291,7 @@ impl Render for FilesPage {
             .gap(px(12.))
             .child(
                 div()
+                    .relative()
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, event: &MouseDownEvent, _, cx| {
@@ -2300,8 +2305,37 @@ impl Render for FilesPage {
                     .child(
                         Button::new("files-add-remove", t(M::FilesAddRemove))
                             .icon_right(Icon::CaretDown)
-                            .disabled(!can_read),
-                    ),
+                            .disabled(!can_read)
+                            // the mouse opens the menu on press, above; Enter, Space and
+                            // assistive technology click the button instead
+                            .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
+                                if event.is_keyboard() {
+                                    this.menu = match this.menu {
+                                        Some(Menu::Toolbar(_)) => None,
+                                        // under the button, as Enter and Space open it
+                                        _ => Some(Menu::Toolbar(
+                                            this.add_remove_at.unwrap_or(event.position()),
+                                        )),
+                                    };
+                                    cx.notify();
+                                }
+                            })),
+                    )
+                    // remember where the button is (read on the next click, so no notify)
+                    .child({
+                        let page = cx.entity().downgrade();
+                        gpui::canvas(
+                            move |bounds, _, cx| {
+                                page.update(cx, |this, _| {
+                                    this.add_remove_at = Some(bounds.bottom_left())
+                                })
+                                .ok();
+                            },
+                            |_, _, _, _| {},
+                        )
+                        .absolute()
+                        .inset_0()
+                    }),
             )
             .child(self.breadcrumb(cx))
             .when(!can_write && self.opened.is_some(), |this| {
