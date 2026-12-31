@@ -41,11 +41,18 @@ pub enum AccountError {
     Unexpected(u16),
 }
 
-fn network(err: RequestError) -> AccountError {
+impl AccountError {
+    /// Whether the session has ended, so this computer must sign in again.
+    pub fn signed_out(&self) -> bool {
+        matches!(self, Self::Refused { code, .. } if code == "signed_out")
+    }
+}
+
+pub(crate) fn network(err: RequestError) -> AccountError {
     AccountError::Network(err.to_string())
 }
 
-fn request(err: anyhow::Error) -> AccountError {
+pub(crate) fn request(err: anyhow::Error) -> AccountError {
     AccountError::Network(err.to_string())
 }
 
@@ -182,7 +189,9 @@ struct ErrorAnswer {
     message: String,
 }
 
-fn answer<T: serde::de::DeserializeOwned>(response: &Response) -> Result<T, AccountError> {
+pub(crate) fn answer<T: serde::de::DeserializeOwned>(
+    response: &Response,
+) -> Result<T, AccountError> {
     if response.is_success() {
         return response
             .json()
@@ -242,6 +251,18 @@ pub async fn sign_in(
     })
 }
 
+/// Deletes the account `token` is signed in to: its friends, requests and sessions.
+pub async fn delete_account(
+    client: &dyn HttpClient,
+    service: &Service,
+    token: &Secret,
+) -> Result<(), AccountError> {
+    let url = format!("{}/v3/account", service.base_url());
+    let delete = http::without_body(Method::DELETE, &url, token).map_err(request)?;
+    let _: serde_json::Value = answer(&http::send(client, delete).await.map_err(network)?)?;
+    Ok(())
+}
+
 /// Which account `token` is signed in to.
 pub async fn me(
     client: &dyn HttpClient,
@@ -266,7 +287,7 @@ pub async fn sign_out(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use aws_lc_rs::signature::{RSA_PKCS1_2048_8192_SHA256, UnparsedPublicKey};
     use futures::executor::block_on;
 
@@ -317,6 +338,23 @@ mod tests {
             shown,
             "PlayerCertificate { expires_at_ms: 4102444800123, .. }"
         );
+    }
+
+    /// A new session at the local Worker `ACCOUNT_TEST_SERVICE` names, if any. Each has a
+    /// computer key of its own, but they share the one test account.
+    pub(crate) fn local_session() -> Option<(Service, AccountSession)> {
+        let Ok(service) = std::env::var("ACCOUNT_TEST_SERVICE") else {
+            eprintln!("skipped: ACCOUNT_TEST_SERVICE isn't set");
+            return None;
+        };
+        let service = Service::from_setting(&service).unwrap();
+        let client = http::default_client().unwrap();
+        let player = Uuid::parse_str(PLAYER).unwrap();
+        let device = PersonKey::generate().unwrap();
+        let certificate = certificate();
+        let session = sign_in(&*client, &service, player, &certificate, &device);
+        let session = block_on(session).unwrap();
+        Some((service, session))
     }
 
     /// The whole sign-in against the real Worker, run locally with the tests' key:

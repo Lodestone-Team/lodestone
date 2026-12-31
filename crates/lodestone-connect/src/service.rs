@@ -444,6 +444,76 @@ mod host {
         }
     }
 
+    /// The close code for "the session ended": sign in again.
+    const CLOSE_SIGNED_OUT: u16 = 4001;
+    /// How often an account's socket says it's still there. Rarer than an invite's: these
+    /// stay open as long as the launcher does, and Cloudflare counts what they send.
+    const ACCOUNT_PING_EVERY: Duration = Duration::from_secs(90);
+    /// How long the answer to a ping may take before the connection counts as lost.
+    const PONG_TIMEOUT: Duration = Duration::from_secs(15);
+
+    impl Service {
+        /// Opens a Lodestone account's live updates (`GET /v3/live`), with the session's
+        /// token. `None` on a service without accounts; [`Error::Service`] with the
+        /// code `signed_out` when the session has ended.
+        pub async fn account_live(&self, token: &str) -> Result<Option<AccountLive>> {
+            Ok(self.websocket("/v3/live", token).await?.map(|ws| {
+                let mut ping = tokio::time::interval(ACCOUNT_PING_EVERY);
+                ping.reset();
+                AccountLive {
+                    ws,
+                    ping,
+                    pong_by: None,
+                }
+            }))
+        }
+    }
+
+    /// An account's WebSocket.
+    pub struct AccountLive {
+        ws: WebSocketStream<Pin<Box<dyn Io>>>,
+        ping: tokio::time::Interval,
+        /// When the answer to the last ping is late.
+        pong_by: Option<tokio::time::Instant>,
+    }
+
+    impl AccountLive {
+        /// The next message, as JSON; `None` once the session has ended. Keeps the
+        /// socket alive meanwhile, and notices when the network went away.
+        pub async fn next(&mut self) -> Result<Option<Value>> {
+            let lost = |err: String| Error::Unreachable(err);
+            loop {
+                let late = self.pong_by;
+                let pong_late = async move {
+                    match late {
+                        Some(at) => tokio::time::sleep_until(at).await,
+                        None => std::future::pending().await,
+                    }
+                };
+                tokio::select! {
+                    _ = self.ping.tick() => {
+                        self.ws.send(Message::text("ping")).await.map_err(|err| lost(err.to_string()))?;
+                        self.pong_by = Some(tokio::time::Instant::now() + PONG_TIMEOUT);
+                    }
+                    _ = pong_late => return Err(lost("the service stopped answering".into())),
+                    message = self.ws.next() => match message.ok_or_else(|| lost("the service closed the connection".into()))?.map_err(|err| lost(err.to_string()))? {
+                        Message::Text(text) if text.as_str() == "pong" => self.pong_by = None,
+                        Message::Text(text) => {
+                            return serde_json::from_str(text.as_str())
+                                .map(Some)
+                                .map_err(|err| lost(err.to_string()));
+                        }
+                        Message::Close(Some(frame)) if u16::from(frame.code) == CLOSE_SIGNED_OUT => return Ok(None),
+                        Message::Close(frame) => {
+                            return Err(lost(format!("the service closed the connection ({frame:?})")));
+                        }
+                        _ => {}
+                    },
+                }
+            }
+        }
+    }
+
     fn registered(answer: &Value, known: Option<(&str, &str)>) -> Result<Registered> {
         let field = |name: &str, known: Option<&str>| {
             answer[name]

@@ -574,7 +574,7 @@ pub fn file_stamp(data: &DataDir) -> Option<[u8; 32]> {
     Some(crypto::sha256(&bytes))
 }
 
-fn lodestone_unhex(text: &str) -> Option<Vec<u8>> {
+pub(crate) fn lodestone_unhex(text: &str) -> Option<Vec<u8>> {
     if !text.len().is_multiple_of(2) {
         return None;
     }
