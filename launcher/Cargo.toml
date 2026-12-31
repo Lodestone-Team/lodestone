@@ -85,6 +85,10 @@ anyhow = "1.0.86"
 # 0.4.3, also Zed's. No RustSec/OSV advisory for clap 4.5.49, clap_lex 0.7.6,
 # terminal_size 0.4.3, strsim 0.11.1 or anstream 0.6.21 (checked 2026-11-08).
 clap = { version = "4.4", features = ["derive", "wrap_help"] }
+# Signing with a player's Minecraft chat key (RSA), to sign in to a Lodestone account.
+# Already built, through rustls and lodestone_connect; the latter's requirement and
+# features.
+aws-lc-rs = { version = "1.18.1", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
 base64 = "0.22"
 # Share codes are deflated with flate2 (zip uses it too).
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }

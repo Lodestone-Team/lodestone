@@ -14,16 +14,19 @@
       { "name": "SLOTS", "class_name": "Slot" },
       { "name": "MEET_SESSIONS", "class_name": "MeetSession" },
       { "name": "LOOKUPS", "class_name": "Lookup" },
-      { "name": "QUOTAS", "class_name": "Quota" }
+      { "name": "QUOTAS", "class_name": "Quota" },
+      { "name": "HUB", "class_name": "Hub" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Invite"] },
     { "tag": "v2", "new_sqlite_classes": ["Pair", "Slot", "MeetSession", "Lookup"] },
-    { "tag": "v3", "new_sqlite_classes": ["Quota"] }
+    { "tag": "v3", "new_sqlite_classes": ["Quota"] },
+    { "tag": "v4", "new_sqlite_classes": ["Hub"] }
   ],
   // Per client address, a minute. Production: CREATE 10, JOIN 30, HOST 60,
-  // FRIEND_CREATE 10, KNOCK 20, LOOKUP 60, SLOT_READ 120, REGISTER 40, FRIEND 60.
+  // FRIEND_CREATE 10, KNOCK 20, LOOKUP 60, SLOT_READ 120, REGISTER 40, FRIEND 60,
+  // SIGN_IN 10, ACCOUNT 60.
   "ratelimits": [
     { "name": "CREATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
     { "name": "JOIN_LIMIT", "namespace_id": "1002", "simple": { "limit": 1000, "period": 60 } },
@@ -33,7 +36,9 @@
     { "name": "LOOKUP_LIMIT", "namespace_id": "1006", "simple": { "limit": 1000, "period": 60 } },
     { "name": "SLOT_READ_LIMIT", "namespace_id": "1008", "simple": { "limit": 1000, "period": 60 } },
     { "name": "REGISTER_LIMIT", "namespace_id": "1009", "simple": { "limit": 1000, "period": 60 } },
-    { "name": "FRIEND_LIMIT", "namespace_id": "1007", "simple": { "limit": 1000, "period": 60 } }
+    { "name": "FRIEND_LIMIT", "namespace_id": "1007", "simple": { "limit": 1000, "period": 60 } },
+    { "name": "SIGN_IN_LIMIT", "namespace_id": "1010", "simple": { "limit": 1000, "period": 60 } },
+    { "name": "ACCOUNT_LIMIT", "namespace_id": "1011", "simple": { "limit": 1000, "period": 60 } }
   ],
   // New slots per client address are counted by the Quota Durable Object, an hour and a
   // day at a time. Production: 20 an hour and 100 a day (the defaults in src/index.js).

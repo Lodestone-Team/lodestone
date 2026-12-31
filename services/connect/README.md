@@ -166,6 +166,53 @@ Error codes, beyond v1's: `bad_body` (400: a field missing or malformed), `forbi
 (403: wrong access, secret or write proof), `taken` (409), `too_large` (413),
 `websocket` (426: the knocks route is a WebSocket only), `full` (429).
 
+## Protocol (v3): accounts
+
+A person signs in to a Lodestone account with their Minecraft account, once per computer.
+JSON over HTTPS, as v1 and v2. So far it's only the sign-in; friends and live updates
+will build on it.
+
+| Request | Auth | Body | Answer |
+|---|---|---|---|
+| `POST /v3/sign-in/challenge` | | `{}` | `200 {"challenge", "expires_at"}` |
+| `POST /v3/sign-in` | | below | `200 {"account", "token", "expires_at"}` |
+| `GET /v3/me` | `Bearer <token>` | | `200 {"account", "expires_at"}` |
+| `DELETE /v3/session` | `Bearer <token>` | | `200 {"ok": true}` |
+
+An account is a Minecraft UUID (32 hex digits). The launcher proves it's the player's:
+
+1. It asks Mojang for the player's certificate (`POST /player/certificates`, the key pair
+   Minecraft signs chat with). Only Mojang sees the Minecraft token.
+2. It asks this service for a challenge, which lasts 5 minutes and works once.
+3. It signs `lodestone-account-sign-in-v1\n<service>\n<challenge>\n<uuid>\n<device>` with
+   the player's key (RSA, PKCS#1 v1.5, SHA-256), and with the computer's person key
+   (Ed25519, as `PersonKey::sign` does for `account sign-in`). `<service>` is this
+   service's origin, such as `https://connect.lodestone.cc`.
+4. It sends `{"uuid", "certificate": {"public_key", "expires_at", "signature"},
+   "challenge", "signature", "device", "device_signature"}`: keys and signatures in
+   base64, `expires_at` in milliseconds, `certificate.signature` Mojang's
+   `publicKeySignatureV2`, and `device` the person key's public half (64 hex digits).
+
+The Worker checks Mojang's signature itself, with the keys in `src/mojang-keys.js`:
+Mojang refuses requests from Cloudflare's network, so neither its session server nor its
+key list can be asked from here. `node tools/mojang-keys.mjs --check`, run on a computer,
+says whether Mojang changed them; if it did, new sign-ins fail until they're updated here.
+
+**A certificate proves a UUID, not a name.** The service takes no names from a sign-in:
+launchers look a name or UUID up at Mojang themselves.
+
+A session lasts 90 days, or until its computer signs in again. An account has at most 20
+computers; one more signs out the one signed in longest ago. The `Hub` Durable Object
+(one for everyone) keeps accounts' UUIDs, computers' public keys and SHA-256 hashes of
+session tokens. Per client address, a minute: 10 sign-in requests (`SIGN_IN_LIMIT`; a
+sign-in is two) and 60 others (`ACCOUNT_LIMIT`).
+
+Errors: `certificate_expired`, `certificate_invalid`, `signature_invalid`,
+`challenge_invalid` (403), `signed_out` (401).
+
+To try it with a real Minecraft account, run `npm run dev` here, then
+`cargo run -p launcher-core --example account_sign_in` in `launcher/`.
+
 ## Limits
 
 - **Per client address, a minute:** 10 invites, 30 joins, 60 other host requests
@@ -265,7 +312,8 @@ For v2 it stores, sealed or hashed so that it can't read or forge them: cards an
 replies (for 24 hours), the SHA-256 of mailbox accesses and slot write proofs, sealed
 states (21 days after their last write, and cached reads of them for 30 seconds),
 sessions' sealed records (while they last), and, per address, how many slots it made in
-the last hour and day.
+the last hour and day. For v3 it stores which Minecraft UUIDs have an account and their
+computers' public keys.
 It can't read addresses, names or keys from any of these, and never sees a friend link's
 part after `#`.
 
@@ -290,6 +338,8 @@ limits are higher, so the tests fit in a minute. `test/idle.test.js` runs a seco
 local Worker with the idle time cut to 2 seconds (`--var IDLE_MS:2000`), for invites
 and meeting sessions. `test/friends.test.js` covers v2 and the friend link page, and
 `test/slots.test.js` the new-slot budget, with its own Worker (`--var SLOTS_PER_HOUR:3`).
+`test/accounts.test.js` covers v3, with a stand-in for Mojang's key (`--var
+TEST_CERTIFICATE_KEY:...`, read only where loopback is allowed).
 `wrangler.jsonc` notes the production value of each limit it raises.
 
 To point the apps at another service (this local Worker, or a test deployment such

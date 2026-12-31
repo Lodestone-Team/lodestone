@@ -9,6 +9,7 @@
 //! its value. They are kept in the [`SecretStore`] or in memory only, and never
 //! written to the JSON files in the data directory.
 
+pub mod account_service;
 pub mod accounts;
 pub mod auth;
 pub mod configurator;

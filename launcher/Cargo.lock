@@ -2993,6 +2993,7 @@ name = "launcher-core"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "aws-lc-rs",
  "base64",
  "chrono",
  "dirs",

@@ -38,6 +38,11 @@ export default {
       // a core changes all its ids about once a day, and adds the next period's hourly.
       REGISTER_LIMIT: { type: "rate-limit", namespace: "1009", simple: { limit: 40, period: 60 } },
       FRIEND_LIMIT: { type: "rate-limit", namespace: "1007", simple: { limit: 60, period: 60 } },
+      // v3, accounts: one object for everyone. Per client address, a minute: sign-ins
+      // (two requests each), and requests with a session.
+      HUB: { type: "durable-object", worker: "lodestone-connect", exportName: "Hub" },
+      SIGN_IN_LIMIT: { type: "rate-limit", namespace: "1010", simple: { limit: 10, period: 60 } },
+      ACCOUNT_LIMIT: { type: "rate-limit", namespace: "1011", simple: { limit: 60, period: 60 } },
     },
     exports: {
       // SQLite-backed, which the Workers Free plan allows.
@@ -47,6 +52,7 @@ export default {
       MeetSession: { type: "durable-object", storage: "sqlite" },
       Lookup: { type: "durable-object", storage: "sqlite" },
       Quota: { type: "durable-object", storage: "sqlite" },
+      Hub: { type: "durable-object", storage: "sqlite" },
     },
     // The Worker's own error logs only. Invocation logs (one per request) are off: they
     // would keep invite codes, lookup ids and players' addresses.
