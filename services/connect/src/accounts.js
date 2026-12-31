@@ -54,6 +54,9 @@ const signedOut = () => error(401, 'signed_out', 'Sign in again.');
 const hubOf = (env) => env.HUB.get(env.HUB.idFromName('hub'));
 
 export async function routeV3(request, env, parts) {
+  // The way back from a bad deploy (README.md, "Going back"): launchers keep the session
+  // and try again later, and v1 and v2 aren't touched.
+  if (env.ACCOUNTS_OFF === '1') return error(503, 'accounts_off', 'Lodestone accounts are off for now. Try again later.');
   const route = `${request.method} ${parts.slice(1).join('/')}`;
 
   if (route === 'POST sign-in/challenge') {

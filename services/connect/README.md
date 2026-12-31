@@ -185,13 +185,13 @@ An account is a Minecraft UUID (32 hex digits). The launcher proves it's the pla
    Minecraft signs chat with). Only Mojang sees the Minecraft token.
 2. It asks this service for a challenge, which lasts 5 minutes and works once.
 3. It signs `lodestone-account-sign-in-v1\n<service>\n<challenge>\n<uuid>\n<device>` with
-   the player's key (RSA, PKCS#1 v1.5, SHA-256), and with the computer's person key
+   the player's key (RSA, PKCS#1 v1.5, SHA-256), and with this computer's key for the account
    (Ed25519, as `PersonKey::sign` does for `account sign-in`). `<service>` is this
    service's origin, such as `https://connect.lodestone.cc`.
 4. It sends `{"uuid", "certificate": {"public_key", "expires_at", "signature"},
    "challenge", "signature", "device", "device_signature"}`: keys and signatures in
    base64, `expires_at` in milliseconds, `certificate.signature` Mojang's
-   `publicKeySignatureV2`, and `device` the person key's public half (64 hex digits).
+   `publicKeySignatureV2`, and `device` that key's public half (64 hex digits).
 
 The Worker checks Mojang's signature itself, with the keys in `src/mojang-keys.js`:
 Mojang refuses requests from Cloudflare's network, so neither its session server nor its
@@ -395,11 +395,32 @@ Deploys go to Cloudflare under the account that owns lodestone.cc, with the `cf`
 signed in to it (`cf auth whoami` shows which account):
 
 ```sh
+npm ci                # cf refuses to deploy with a wrangler older than 4.163.0
+npm test
+node tools/mojang-keys.mjs --check
 cf deploy --dry-run   # build and check, upload nothing
 cf deploy
+curl https://connect.lodestone.cc/v1/health
 ```
 
 `cf deploy` reads `cloudflare.config.ts`; keep `wrangler.jsonc` (used by `npm run dev`
 and the tests) in step with it. The Worker serves only `connect.lodestone.cc`: its
 workers.dev address is off, since the account's workers.dev subdomain carries a
 personal name.
+
+### Going back
+
+Every deploy that adds a Durable Object class is a point Cloudflare can't roll back past
+(["Rollbacks"](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/#bindings)),
+and the first one with `/v3` adds `Hub`. So go forward instead:
+
+- **Something is wrong with accounts:** add
+  `ACCOUNTS_OFF: { type: "text", value: "1" }` to `env` in `cloudflare.config.ts` and
+  deploy. `/v3` answers 503, signed-in launchers try again now and then, and invite links
+  and friend links work as before. Friend lists and sessions are kept: take the line out
+  and deploy to turn it on again.
+- **Invite links or friend links broke:** deploy the older `src/` with the current
+  `cloudflare.config.ts`, and an empty `Hub` in its `index.js`
+  (`export class Hub extends DurableObject {}`), which keeps the accounts' data.
+
+Never take `Hub` out of `exports`: that deletes everyone's friend lists.
