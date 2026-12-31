@@ -130,7 +130,7 @@ fn same_name(names: &[String], advice: &'static str) -> gpui::Div {
         .child(note(advice).text_color(colors::YELLOW))
 }
 
-fn working(label: impl Into<SharedString>) -> gpui::Div {
+pub(super) fn working(label: impl Into<SharedString>) -> gpui::Div {
     div()
         .flex()
         .flex_row()
@@ -140,7 +140,7 @@ fn working(label: impl Into<SharedString>) -> gpui::Div {
         .child(note(label))
 }
 
-fn row() -> gpui::Div {
+pub(super) fn row() -> gpui::Div {
     div()
         .flex()
         .flex_row()
@@ -154,7 +154,7 @@ fn row() -> gpui::Div {
 
 /// A Minecraft face (a skin's head), `size` pixels square: `None` without one, so
 /// the caller draws what it did before.
-fn face(image: Option<Arc<RenderImage>>, size: f32) -> Option<gpui::Img> {
+pub(super) fn face(image: Option<Arc<RenderImage>>, size: f32) -> Option<gpui::Img> {
     image.map(|image| {
         img(image)
             .flex_none()
@@ -1308,7 +1308,7 @@ impl Servers {
 }
 
 /// An input that does `submit` on Enter.
-fn on_enter(
+pub(super) fn on_enter(
     servers: &Entity<Servers>,
     input: AnyElement,
     submit: fn(&mut Servers, &mut Context<Servers>),

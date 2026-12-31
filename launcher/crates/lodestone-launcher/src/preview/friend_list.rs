@@ -171,6 +171,17 @@ pub fn apply(scene: &str, servers: &mut Servers, cx: &mut Context<Servers>) {
     }
     };
     match scene {
+        "servers-friend-list-online" | "servers-friend-list-online-turn-off" => {
+            servers.preview_friend_list(base("", Vec::new()));
+            let players = [
+                ("RobinHood_7", 0xc6),
+                ("Alex", 0xc1),
+                ("Sam_Builds", 0xc2),
+                ("JoJo", 0xc3),
+                ("Griefer99", 0xc4),
+            ];
+            servers.preview_online(players, scene.ends_with("turn-off"));
+        }
         "servers-friend-list-empty" => {
             servers.preview_friend_list(base("", Vec::new()));
         }

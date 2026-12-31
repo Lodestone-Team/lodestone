@@ -37,6 +37,7 @@ serde_json.workspace = true
 # The control socket for lodestone-launcher-cli (`src/control`).
 launcher-control.workspace = true
 serde.workspace = true
+uuid.workspace = true
 # Writes the sample mods and packs of the offscreen screenshots.
 zip = { workspace = true, optional = true }
 

@@ -798,6 +798,7 @@ impl Servers {
             .filter(|p| !p.offline)
             .map(|p| p.uuid)
             .collect();
+        wanted.extend(self.online.lists.players().map(|p| *p.as_bytes()));
         if let Some(FriendDialog::Add(add)) = list.dialog.current().map(|p| &p.dialog)
             && let Some((_, preview)) = &add.preview
             && let Some(player) = preview.player.as_ref().filter(|p| !p.offline)

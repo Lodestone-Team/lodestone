@@ -1502,7 +1502,8 @@ impl Render for Servers {
             }))
             .map(|page| {
                 if self.friends_page {
-                    page.child(self.render_friend_list(cx))
+                    page.child(self.render_online_friends(cx))
+                        .child(self.render_friend_list(cx))
                 } else {
                     page.child(self.render_local(local_cards, cx))
                         .child(self.render_other(other_cards, cx))

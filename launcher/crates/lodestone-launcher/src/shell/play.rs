@@ -175,7 +175,10 @@ fn text_halo() -> impl IntoElement {
 /// shows only once it has found some: the slideshow chosen in its settings; or, for an
 /// instance with no background chosen, its own screenshots, unless the skin gives the
 /// Play tab a picture or paint of its own.
-pub(super) fn hero_slideshow(instance: &Instance, cx: &gpui::App) -> Option<(SlideshowSource, bool)> {
+pub(super) fn hero_slideshow(
+    instance: &Instance,
+    cx: &gpui::App,
+) -> Option<(SlideshowSource, bool)> {
     match instance.background_mode() {
         BackgroundMode::Slideshow(source) => Some((source, false)),
         BackgroundMode::Default if !skin_hero(cx) => Some((SlideshowSource::Instance, true)),
@@ -213,7 +216,10 @@ fn hero(
     let lit = !matches!(backdrop, Backdrop::Artwork);
     // the instance's own pictures get a shade behind the text; a skin's hero keeps the
     // shade its author chose, and the artwork needs none
-    let halo = matches!(backdrop, Backdrop::Image(_, true) | Backdrop::Slideshow(_, true));
+    let halo = matches!(
+        backdrop,
+        Backdrop::Image(_, true) | Backdrop::Slideshow(_, true)
+    );
     // the same facts as the header's, as a line of their own; the sentence keeps only
     // the call to action, before the first game
     let (title, body, hero_facts): (SharedString, Option<SharedString>, Option<FactLine>) =

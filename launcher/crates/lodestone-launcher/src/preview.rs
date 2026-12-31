@@ -560,7 +560,9 @@ fn background_image(bright: bool) -> image::RgbaImage {
 /// that leaves the hero's text hard to read.
 fn foliage_image(seed: u32) -> image::RgbaImage {
     let noise = |x: u32, y: u32| -> u32 {
-        let mut h = x.wrapping_mul(374_761_393) ^ y.wrapping_mul(668_265_263) ^ seed.wrapping_mul(2_246_822_519);
+        let mut h = x.wrapping_mul(374_761_393)
+            ^ y.wrapping_mul(668_265_263)
+            ^ seed.wrapping_mul(2_246_822_519);
         h = (h ^ (h >> 13)).wrapping_mul(1_274_126_177);
         h ^ (h >> 16)
     };
@@ -575,9 +577,17 @@ fn foliage_image(seed: u32) -> image::RgbaImage {
         } else if y > 560 && n % 11 == 0 {
             [235, 238, 240]
         } else if y > 560 {
-            [(70.0 + 50.0 * shade) as u8, (120.0 + 60.0 * shade) as u8, (40.0 + 30.0 * shade) as u8]
+            [
+                (70.0 + 50.0 * shade) as u8,
+                (120.0 + 60.0 * shade) as u8,
+                (40.0 + 30.0 * shade) as u8,
+            ]
         } else {
-            [(40.0 + 50.0 * shade) as u8, (85.0 + 70.0 * shade) as u8, (35.0 + 30.0 * shade) as u8]
+            [
+                (40.0 + 50.0 * shade) as u8,
+                (85.0 + 70.0 * shade) as u8,
+                (35.0 + 30.0 * shade) as u8,
+            ]
         };
         image::Rgba([rgb[0], rgb[1], rgb[2], 255])
     })

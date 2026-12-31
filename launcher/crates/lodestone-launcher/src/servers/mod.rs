@@ -31,6 +31,8 @@ pub mod lan;
 pub mod lan_share;
 pub mod local;
 mod magic;
+pub mod online_friends;
+mod online_friends_view;
 pub mod view;
 // What the control API (`crate::control`) does with cores and servers.
 pub(crate) mod control;
@@ -901,6 +903,8 @@ pub struct Servers {
     pub friends: friends::Friends,
     /// The friend list: people added once, and their servers.
     pub friend_list: friend_list::FriendList,
+    /// Friends by Minecraft name, with a Lodestone account.
+    pub online: online_friends::OnlineFriends,
     /// "Download Lodestone Host" is looking up the newest release.
     host_download: Option<Task<()>>,
     /// Closes a friend's tunnel when its game exits.
@@ -957,6 +961,7 @@ impl Servers {
             local: Default::default(),
             friends: friends::Friends::new(&data_root),
             friend_list: friend_list::FriendList::new(&data_root),
+            online: online_friends::OnlineFriends::new(&data_root, cx),
             host_download: None,
             _instances_changed: None,
             lan_share: lan_share::LanShare::default(),
@@ -967,6 +972,10 @@ impl Servers {
             this.friend_games_changed(cx);
             this.lan_share_apply_setting(cx);
         }));
+        this.online
+            .watch_accounts(cx.observe(&this.accounts, |this, _, cx| {
+                this.sync_online(cx);
+            }));
         this._instances_events = Some(cx.subscribe(&this.instances, |this, _, event, cx| {
             this.lan_share_event(event, cx)
         }));
@@ -978,6 +987,7 @@ impl Servers {
             this.update(cx, |this, cx| {
                 this.lan_share_apply_setting(cx);
                 this.sync_magic(cx);
+                this.sync_online(cx);
             })
             .ok();
         }));

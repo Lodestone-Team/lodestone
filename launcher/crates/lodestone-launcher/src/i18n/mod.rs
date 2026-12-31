@@ -48,6 +48,7 @@ pub use en::{
     friend_list::{FriendListMsg, FriendListPlural},
     instance_settings::{InstanceSettingsMsg, InstanceSettingsPlural},
     instances::{InstancesMsg, InstancesPlural},
+    online_friends::{OnlineFriendsMsg, OnlineFriendsPlural},
     servers::{ServersMsg, ServersPlural},
     shared_options::{SharedOptionsMsg, SharedOptionsPlural},
     shell::{ShellMsg, ShellPlural},
@@ -270,6 +271,7 @@ areas! {
     worlds => WorldsMsg, WorldsPlural;
     servers => ServersMsg, ServersPlural;
     friend_list => FriendListMsg, FriendListPlural;
+    online_friends => OnlineFriendsMsg, OnlineFriendsPlural;
     shared_options => SharedOptionsMsg, SharedOptionsPlural;
 }
 

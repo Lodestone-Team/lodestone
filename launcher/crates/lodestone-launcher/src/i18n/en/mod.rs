@@ -13,6 +13,8 @@ pub mod friend_list;
 pub mod instance_settings;
 /// Instances: playing, the console, imports and modpacks.
 pub mod instances;
+/// Friends added by Minecraft name, on the Friends page.
+pub mod online_friends;
 /// The Servers page, a server's page and the dialogs about hosts.
 pub mod servers;
 /// Minecraft's own option and key names, in Settings > Shared game settings.
