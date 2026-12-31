@@ -9,7 +9,9 @@ use std::time::{Duration, Instant};
 
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use http_client::{HttpClient, Method};
-use lodestone_connect::{Error as ServiceError, Service, friend::crypto::PersonKey};
+/// This computer's key for an account.
+pub use lodestone_connect::friend::crypto::PersonKey as DeviceKey;
+use lodestone_connect::{Error as ServiceError, Service};
 use rand::Rng as _;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -207,7 +209,7 @@ pub async fn save_session(
     data: &DataDir,
     store: &dyn SecretStore,
     session: &AccountSession,
-    device: &PersonKey,
+    device: &DeviceKey,
 ) -> anyhow::Result<()> {
     let stored = serde_json::to_string(&Stored {
         device: hex(device.pkcs8()),
@@ -224,15 +226,15 @@ pub async fn device_key(
     data: &DataDir,
     store: &dyn SecretStore,
     account: Uuid,
-) -> anyhow::Result<PersonKey> {
+) -> anyhow::Result<DeviceKey> {
     let stored = store.read(&session_name(data, account)).await?;
     let saved = stored
         .and_then(|stored| serde_json::from_str::<Stored>(stored.expose()).ok())
         .and_then(|stored| crate::friend_list::lodestone_unhex(&stored.device))
-        .and_then(|pkcs8| PersonKey::from_pkcs8(&pkcs8).ok());
+        .and_then(|pkcs8| DeviceKey::from_pkcs8(&pkcs8).ok());
     match saved {
         Some(key) => Ok(key),
-        None => Ok(PersonKey::generate()?),
+        None => Ok(DeviceKey::generate()?),
     }
 }
 
@@ -275,7 +277,8 @@ enum Message {
         uuid: Uuid,
         online: bool,
     },
-    Message {
+    #[serde(rename = "message")]
+    Told {
         from: Uuid,
         message: String,
     },
@@ -372,7 +375,7 @@ async fn listen(
         let event = match serde_json::from_value(message) {
             Ok(Message::Friends(lists)) => LiveEvent::Lists(lists),
             Ok(Message::Presence { uuid, online }) => LiveEvent::Presence { uuid, online },
-            Ok(Message::Message { from, message }) => LiveEvent::Message { from, message },
+            Ok(Message::Told { from, message }) => LiveEvent::Message { from, message },
             Ok(Message::Other) => continue,
             Err(err) => {
                 log::warn!("a garbled message from the account service: {err}");

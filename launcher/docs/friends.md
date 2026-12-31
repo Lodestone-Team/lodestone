@@ -30,6 +30,31 @@ each other up (see "What this doesn't protect against").
 - **Remote control.** Friends can see and join servers shared with them, nothing else.
 - **Trusting a friend's mods.** Friendship never trusts a server's mods.
 
+## Friends by Minecraft name
+
+Status: built, off until a person turns it on; the service's `/v3` isn't deployed yet.
+
+A person can also turn on a **Lodestone account** on the Friends page
+(`lodestone-launcher/src/servers/online_friends.rs`) and add friends by Minecraft name.
+The service then knows who is friends with whom and who is online, unlike everything else
+in this document (`services/connect/README.md`, "Protocol (v3)" and "Privacy").
+
+- **Signing in** proves the Minecraft account to the service without giving it the
+  Minecraft token (`launcher-core/src/account_service.rs`). Offline accounts can't, and
+  keep using friend links.
+- **Live**: one WebSocket stays open while the launcher is, and brings each request,
+  change and friend coming online as it happens (`account_friends.rs`).
+- **Joining servers still works as below.** When two account friends' launchers are both
+  open, they make and answer a friend link by themselves, through the service
+  (`account_pairing.rs`), so the friend is on the friend list too. Addresses stay sealed
+  from the service. It could only learn a pair secret by lying during that exchange, which
+  comparing safety codes shows: these friends start as **Not verified** like any other.
+- Each computer pairs apart, so a friend with two computers is on the list twice.
+- **Ending the friendship** takes the friend off the friend list, unless a friend link had
+  put them there.
+
+To test it with two launchers: `node --test test/launcher.e2e.js` in `services/connect`.
+
 ## Pieces
 
 | Piece | What it is | Where it lives |

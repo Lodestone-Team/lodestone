@@ -377,7 +377,8 @@ and meeting sessions. `test/friends.test.js` covers v2 and the friend link page,
 `test/slots.test.js` the new-slot budget, with its own Worker (`--var SLOTS_PER_HOUR:3`).
 `test/accounts.test.js` covers v3, with a stand-in for Mojang's key (`--var
 TEST_CERTIFICATE_KEY:...`, read only where loopback is allowed), and
-`test/accounts-idle.test.js` its idle sockets.
+`test/accounts-idle.test.js` its idle sockets. `node --test test/launcher.e2e.js` (not part of
+`npm test`: it builds the launcher) runs two launchers against it.
 `wrangler.jsonc` notes the production value of each limit it raises.
 
 To point the apps at another service (this local Worker, or a test deployment such

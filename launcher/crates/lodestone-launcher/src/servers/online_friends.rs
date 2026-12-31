@@ -985,3 +985,140 @@ mod tests {
         assert!(saved.on.is_empty() && saved.names.is_empty());
     }
 }
+
+/// Two launchers at once, against a real service.
+#[cfg(all(test, feature = "screenshot"))]
+mod two_launchers {
+    use super::*;
+
+    struct Launcher {
+        uuid: Uuid,
+        servers: Entity<Servers>,
+        _dir: tempfile::TempDir,
+    }
+
+    /// A launcher whose active account is signed in to the service already.
+    fn launcher(person: &str, name: &str, cx: &mut gpui::TestAppContext) -> Launcher {
+        use launcher_core::{MemorySecretStore, auth::MsaConfig, paths::DataDir};
+        let (uuid, token) = person.split_once(':').unwrap();
+        let uuid = Uuid::parse_str(uuid).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let data = DataDir::at(dir.path());
+        let store = MemorySecretStore::new();
+        let session = account_service::AccountSession {
+            account: uuid,
+            token: Secret::new(token),
+        };
+        let device = api::DeviceKey::generate().unwrap();
+        futures::executor::block_on(api::save_session(&data, &store, &session, &device)).unwrap();
+        let saved = serde_json::json!({ "on": [uuid] });
+        std::fs::write(dir.path().join(FILE_NAME), saved.to_string()).unwrap();
+        let servers = cx.update(|cx| {
+            let http = launcher_core::http::default_client().unwrap();
+            let secrets = crate::accounts::Secrets::Memory(store);
+            let accounts = cx.new(|cx| {
+                let mut accounts = crate::accounts::Accounts::new(
+                    data.clone(),
+                    http,
+                    MsaConfig::from_env(),
+                    secrets,
+                    false,
+                    cx,
+                );
+                let mut account = launcher_core::accounts::Account::offline(name).unwrap();
+                account.kind = launcher_core::accounts::AccountKind::Microsoft;
+                account.uuid = uuid;
+                accounts.insert_for_preview(account);
+                accounts
+            });
+            let instances =
+                cx.new(|cx| crate::instances::Instances::new(data, accounts.clone(), cx));
+            cx.new(|cx| Servers::new(accounts, instances, cx))
+        });
+        servers.update(cx, |this, cx| this.sync_online(cx));
+        Launcher {
+            uuid,
+            servers,
+            _dir: dir,
+        }
+    }
+
+    /// Runs both launchers until `done`, on the test's thread; the network is real.
+    fn wait_for(
+        what: &str,
+        cx: &mut gpui::TestAppContext,
+        mut done: impl FnMut(&mut gpui::TestAppContext) -> bool,
+    ) {
+        let began = Instant::now();
+        loop {
+            cx.run_until_parked();
+            if done(cx) {
+                println!("{what}: {:?}", began.elapsed());
+                return;
+            }
+            assert!(began.elapsed() < Duration::from_secs(20), "never: {what}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// Run by services/connect/test/launcher.e2e.js, which starts the service and signs
+    /// two people in. Skipped otherwise.
+    #[test]
+    fn two_launchers_become_friends_and_pair() {
+        let Ok(people) = std::env::var("ONLINE_TEST_PEOPLE") else {
+            return;
+        };
+        let mut cx = gpui::TestAppContext::single();
+        let cx = &mut cx;
+        cx.executor().allow_parking();
+        let (ana, ben) = people.split_once(',').unwrap();
+        let ana = launcher(ana, "Ana", cx);
+        let ben = launcher(ben, "Ben", cx);
+        let both = [&ana, &ben];
+        let online = |l: &Launcher, cx: &mut gpui::TestAppContext| {
+            l.servers.read_with(cx, |this, _| {
+                (this.online.phase.clone(), this.online.lists.clone())
+            })
+        };
+        let listed = |l: &Launcher, cx: &mut gpui::TestAppContext| -> Vec<FriendStatus> {
+            l.servers.read_with(cx, |this, _| {
+                let friends = &this.friend_list.snapshot.book.friends;
+                friends.iter().map(|f| f.status).collect()
+            })
+        };
+        wait_for("both are connected", cx, |cx| {
+            both.iter().all(|l| online(l, cx).0 == Phase::Live)
+        });
+
+        ana.servers.update(cx, |this, cx| {
+            this.change_online_friend(Change::Request, ben.uuid, cx)
+        });
+        wait_for("Ben sees the request", cx, |cx| {
+            online(&ben, cx)
+                .1
+                .received
+                .iter()
+                .any(|r| r.uuid == ana.uuid)
+        });
+        ben.servers.update(cx, |this, cx| {
+            this.change_online_friend(Change::Accept, ana.uuid, cx)
+        });
+        wait_for("both see the other online", cx, |cx| {
+            both.iter().all(|l| {
+                let friends = online(l, cx).1.friends;
+                friends.len() == 1 && friends[0].online
+            })
+        });
+        wait_for("both are paired", cx, |cx| {
+            both.iter().all(|l| listed(l, cx) == [FriendStatus::Active])
+        });
+
+        ben.servers.update(cx, |this, cx| {
+            this.change_online_friend(Change::Remove, ana.uuid, cx)
+        });
+        wait_for("both friend lists are empty again", cx, |cx| {
+            both.iter()
+                .all(|l| online(l, cx).1.friends.is_empty() && listed(l, cx).is_empty())
+        });
+    }
+}

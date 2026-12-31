@@ -2131,6 +2131,8 @@ pub enum PreviewAddFriend {
 impl Servers {
     /// Shows a made-up friend list. Nothing is opened, read or sent.
     pub fn preview_friend_list(&mut self, preview: PreviewFriendList) {
+        // the section over it, before it's turned on
+        self.online.account = preview.opened.then(uuid::Uuid::nil);
         let list = &mut self.friend_list;
         list.opened = preview.opened;
         list.snapshot = preview.snapshot;
