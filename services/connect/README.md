@@ -169,8 +169,7 @@ Error codes, beyond v1's: `bad_body` (400: a field missing or malformed), `forbi
 ## Protocol (v3): accounts
 
 A person signs in to a Lodestone account with their Minecraft account, once per computer.
-JSON over HTTPS, as v1 and v2. So far it's only the sign-in; friends and live updates
-will build on it.
+JSON over HTTPS, as v1 and v2.
 
 | Request | Auth | Body | Answer |
 |---|---|---|---|
@@ -178,6 +177,7 @@ will build on it.
 | `POST /v3/sign-in` | | below | `200 {"account", "token", "expires_at"}` |
 | `GET /v3/me` | `Bearer <token>` | | `200 {"account", "expires_at"}` |
 | `DELETE /v3/session` | `Bearer <token>` | | `200 {"ok": true}` |
+| `DELETE /v3/account` | `Bearer <token>` | | `200 {"ok": true}` |
 
 An account is a Minecraft UUID (32 hex digits). The launcher proves it's the player's:
 
@@ -209,6 +209,35 @@ sign-in is two) and 60 others (`ACCOUNT_LIMIT`).
 
 Errors: `certificate_expired`, `certificate_invalid`, `signature_invalid`,
 `challenge_invalid` (403), `signed_out` (401).
+
+### Friends and live updates
+
+Everything here needs a session, and names players by UUID (32 hex digits).
+
+| Request | What it does |
+|---|---|
+| `GET /v3/friends` | The whole list |
+| `PUT /v3/friends/<uuid>` | Asks to be friends; accepts if they already asked |
+| `POST /v3/friends/<uuid>/accept` | Accepts their request |
+| `DELETE /v3/friends/<uuid>` | Removes a friend, declines a request, or takes one back |
+| `PUT /v3/blocked/<uuid>`, `DELETE ...` | Blocks (which ends a friendship) or unblocks |
+| `GET /v3/live` | A WebSocket with live updates |
+
+Each answers `200` with the whole list: `{"friends": [{"uuid", "since", "online"}],
+"received": [{"uuid", "since"}], "sent": [...], "blocked": ["<uuid>"]}`. The WebSocket
+sends the same list with `"type": "friends"` when it opens and after each change, and
+`{"type": "presence", "uuid", "online"}` when a friend comes online (their first socket)
+or goes offline (their last). Only friends hear that.
+
+Clients send `ping` every 90 seconds and get `pong` without waking the object; a socket
+quiet for 4 minutes is let go. Nothing else may be sent. Close codes: `4001` the session
+ended (sign in again), `4002` a newer socket of this computer took its place (at most 4).
+
+Limits: 200 friends, 50 requests sent and 200 received waiting, 500 blocked. A blocked
+player isn't told: their request looks sent, and shows up if they're unblocked. Asking
+someone without an account says so (`no_account`), so anyone signed in can learn whether a
+UUID has one. Other errors: `yourself` (400), `no_request` (404), `blocked` (409),
+`too_many_requests`, `too_many_friends`, `too_many_blocked` (429).
 
 To try it with a real Minecraft account, run `npm run dev` here, then
 `cargo run -p launcher-core --example account_sign_in` in `launcher/`.
@@ -312,9 +341,7 @@ For v2 it stores, sealed or hashed so that it can't read or forge them: cards an
 replies (for 24 hours), the SHA-256 of mailbox accesses and slot write proofs, sealed
 states (21 days after their last write, and cached reads of them for 30 seconds),
 sessions' sealed records (while they last), and, per address, how many slots it made in
-the last hour and day. For v3 it stores which Minecraft UUIDs have an account and their
-computers' public keys.
-It can't read addresses, names or keys from any of these, and never sees a friend link's
+the last hour and day. It can't read addresses, names or keys from any of these, and never sees a friend link's
 part after `#`.
 
 What it **can** see is who meets whom: which addresses register sessions holding which
@@ -324,6 +351,11 @@ and its address, and presence checks link a friend's address to a core. It also 
 which addresses read and write which slots and mailboxes. It keeps none of this beyond
 what the tables above store (a knock's address goes to the core and is not stored), and
 logs none of it; Cloudflare's platform still sees request metadata.
+
+**v3 is readable**, unlike v2: the service stores which Minecraft UUIDs have an account,
+their computers' public keys, and who is friends with, asked or blocked whom and since
+when. It knows who is online while their launcher is connected, and keeps no history of
+it. `DELETE /v3/account` removes all of it for one person.
 
 ## Development
 
@@ -339,7 +371,8 @@ local Worker with the idle time cut to 2 seconds (`--var IDLE_MS:2000`), for inv
 and meeting sessions. `test/friends.test.js` covers v2 and the friend link page, and
 `test/slots.test.js` the new-slot budget, with its own Worker (`--var SLOTS_PER_HOUR:3`).
 `test/accounts.test.js` covers v3, with a stand-in for Mojang's key (`--var
-TEST_CERTIFICATE_KEY:...`, read only where loopback is allowed).
+TEST_CERTIFICATE_KEY:...`, read only where loopback is allowed), and
+`test/accounts-idle.test.js` its idle sockets.
 `wrangler.jsonc` notes the production value of each limit it raises.
 
 To point the apps at another service (this local Worker, or a test deployment such

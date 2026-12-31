@@ -13,6 +13,22 @@ import { DurableObject } from 'cloudflare:workers';
 import { allowed, bearer, error, isJson, json, random, rateLimited, readBody, sameSecret } from './common.js';
 import { PLAYER_CERTIFICATE_KEYS } from './mojang-keys.js';
 
+/// The largest friend list, and the most requests waiting to or from one person.
+const MAX_FRIENDS = 200;
+const MAX_SENT = 50;
+const MAX_RECEIVED = 200;
+const MAX_BLOCKED = 500;
+/// A computer's sockets at once: its Launcher and its Host, and an old one of each that
+/// isn't noticed gone yet. One more replaces the one heard from longest ago.
+const MAX_SOCKETS_PER_DEVICE = 4;
+/// A socket that hasn't said "ping" for this long is gone. Clients say it every 90 s: 20
+/// pings count as one request on the free plan, and Cloudflare drops connections that
+/// are quiet for 100 s.
+const IDLE_MS = 240_000;
+/// Close codes: the session ended (sign in again), or a newer socket took this one's place.
+const CLOSE_SIGNED_OUT = 4001;
+const CLOSE_REPLACED = 4002;
+
 const HEX = '0123456789abcdef';
 const CHALLENGE_MS = 5 * 60 * 1000;
 const SESSION_MS = 90 * 24 * 60 * 60 * 1000;
@@ -57,18 +73,37 @@ export async function routeV3(request, env, parts) {
     return json(200, { account: signIn.uuid, token: session.token, expires_at: new Date(session.expiresAt).toISOString() });
   }
 
-  if (route === 'GET me' || route === 'DELETE session') {
-    const token = bearer(request, TOKEN_LEN);
-    if (!token) return signedOut();
-    if (!(await allowed(env.ACCOUNT_LIMIT, request))) return rateLimited('requests');
-    if (request.method === 'DELETE') {
-      return (await hubOf(env).signOut(token)) ? json(200, { ok: true }) : signedOut();
+  // Everything else is for someone signed in.
+  const token = bearer(request, TOKEN_LEN);
+  if (!token) return signedOut();
+  const hub = hubOf(env);
+
+  if (route === 'GET live') {
+    if ((request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') {
+      return error(426, 'websocket', 'Connect with a WebSocket.');
     }
-    const me = await hubOf(env).me(token);
-    return me ? json(200, { account: me.account, expires_at: new Date(me.expiresAt).toISOString() }) : signedOut();
+    if (!(await allowed(env.ACCOUNT_LIMIT, request))) return rateLimited('requests');
+    return hub.fetch(request);
   }
 
-  return error(404, 'unknown', 'Unknown request.');
+  const call = signedInCall(request.method, parts.slice(1));
+  if (!call) return error(404, 'unknown', 'Unknown request.');
+  if (!(await allowed(env.ACCOUNT_LIMIT, request))) return rateLimited('requests');
+  const result = await hub.call(token, call.name, call.other);
+  return result.error ? error(result.status, result.error, result.message) : json(200, result);
+}
+
+/// Which of the hub's `calls` a request with a session is, and the player it's about.
+function signedInCall(method, [kind, other, action]) {
+  const name = `${method} ${kind}`;
+  if (other === undefined) {
+    return { 'GET me': { name: 'me' }, 'GET friends': { name: 'friends' }, 'DELETE session': { name: 'signOut' }, 'DELETE account': { name: 'deleteAccount' } }[name] ?? null;
+  }
+  if (!isHex(other, 32)) return null;
+  if (action === 'accept' && name === 'POST friends') return { name: 'accept', other };
+  if (action !== undefined) return null;
+  const about = { 'PUT friends': 'request', 'DELETE friends': 'remove', 'PUT blocked': 'block', 'DELETE blocked': 'unblock' }[name];
+  return about ? { name: about, other } : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -192,8 +227,20 @@ export class Hub extends DurableObject {
         signed_in_at INTEGER NOT NULL, expires_at INTEGER NOT NULL
       ) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS devices_by_account ON devices (account);
+      -- One row for each side: 'friend', or a request 'sent' or 'received'.
+      CREATE TABLE IF NOT EXISTS friends (
+        account TEXT NOT NULL, other TEXT NOT NULL, state TEXT NOT NULL, since INTEGER NOT NULL,
+        PRIMARY KEY (account, other)
+      ) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS blocked (
+        account TEXT NOT NULL, other TEXT NOT NULL, PRIMARY KEY (account, other)
+      ) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS used_challenges (nonce TEXT PRIMARY KEY, expires_at INTEGER NOT NULL) WITHOUT ROWID;
     `);
+    // Clients' keep-alive, answered without waking this object.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+    // Shorter only in the tests (wrangler dev --var IDLE_MS:...).
+    this.idleMs = Number(env.IDLE_MS) || IDLE_MS;
   }
 
   /// The key challenges are signed with: only this object has it.
@@ -236,13 +283,15 @@ export class Hub extends DurableObject {
       this.sql.exec('INSERT INTO used_challenges VALUES (?, ?)', nonce, challengeEnds);
       this.sql.exec('INSERT OR IGNORE INTO accounts VALUES (?, ?)', account, now);
       this.sql.exec('INSERT OR REPLACE INTO devices VALUES (?, ?, ?, ?, ?)', device, account, tokenHash, now, expiresAt);
-      this.sql.exec(
-        'DELETE FROM devices WHERE key IN (SELECT key FROM devices WHERE account = ? AND key != ? ORDER BY signed_in_at DESC LIMIT -1 OFFSET ?)',
-        account,
-        device,
-        MAX_DEVICES - 1,
-      );
     });
+    this.closeDevice(device);
+    const oldest = this.rows(
+      'SELECT key FROM devices WHERE account = ? AND key != ? ORDER BY signed_in_at DESC LIMIT -1 OFFSET ?',
+      account,
+      device,
+      MAX_DEVICES - 1,
+    );
+    for (const { key } of oldest) this.forgetDevice(key);
     return { token, expiresAt };
   }
 
@@ -253,15 +302,256 @@ export class Hub extends DurableObject {
     return device && device.expires_at > Date.now() && sameSecret(hash, device.token_hash) ? device : null;
   }
 
-  async me(token) {
-    const device = await this.session(token);
-    return device && { account: device.account, expiresAt: device.expires_at };
+  rows(query, ...values) {
+    return this.sql.exec(query, ...values).toArray();
   }
 
-  async signOut(token) {
+  /// Does `name`, one of `calls`, for whoever `token` is a session of.
+  async call(token, name, other) {
     const device = await this.session(token);
-    if (!device) return false;
-    this.sql.exec('DELETE FROM devices WHERE key = ?', device.key);
-    return true;
+    if (!device) return { status: 401, error: 'signed_out', message: 'Sign in again.' };
+    if (other === device.account) return { status: 400, error: 'yourself', message: "That's you." };
+    // Nothing in a call waits, so calls never see each other half done.
+    return this.calls[name].call(this, device, other) ?? { ok: true };
+  }
+
+  calls = {
+    me(device) {
+      return { account: device.account, expires_at: new Date(device.expires_at).toISOString() };
+    },
+
+    signOut(device) {
+      this.forgetDevice(device.key);
+    },
+
+    /// Forgets the person: their friends lose them, and nothing about them stays.
+    deleteAccount({ account }) {
+      const others = this.rows('SELECT other FROM friends WHERE account = ? UNION SELECT other FROM blocked WHERE account = ?', account, account);
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec('DELETE FROM friends WHERE account = ?', account);
+        for (const { other } of others) this.sql.exec('DELETE FROM friends WHERE account = ? AND other = ?', other, account);
+        this.sql.exec('DELETE FROM blocked WHERE account = ?', account);
+        this.sql.exec('DELETE FROM accounts WHERE uuid = ?', account);
+      });
+      for (const { key } of this.rows('SELECT key FROM devices WHERE account = ?', account)) this.forgetDevice(key);
+      for (const { other } of others) this.sendFriends(other);
+    },
+
+    friends({ account }) {
+      return this.friendsOf(account);
+    },
+
+    /// Asks to be friends; or accepts, when the other already asked.
+    request({ account }, other) {
+      const mine = this.relation(account, other);
+      if (mine === 'friend' || mine === 'sent') return this.friendsOf(account);
+      if (this.isBlocked(account, other)) return { status: 409, error: 'blocked', message: 'You blocked this player. Unblock them first.' };
+      const theirs = this.relation(other, account);
+      if (mine === 'received' || theirs === 'sent') return this.befriend(account, other);
+      if (!this.rows('SELECT 1 FROM accounts WHERE uuid = ?', other).length) {
+        return { status: 404, error: 'no_account', message: "This player hasn't signed in to Lodestone yet." };
+      }
+      if (this.count(account, 'sent') >= MAX_SENT) return { status: 429, error: 'too_many_requests', message: 'Too many of your friend requests are waiting for an answer.' };
+      // Someone they blocked isn't told so: the request just never reaches them.
+      const hidden = this.isBlocked(other, account);
+      if (!hidden && this.count(other, 'received') >= MAX_RECEIVED) return { status: 429, error: 'too_many_requests', message: 'This player has too many friend requests waiting.' };
+      this.ctx.storage.transactionSync(() => {
+        this.relate(account, other, 'sent');
+        if (!hidden) this.relate(other, account, 'received');
+      });
+      this.sendFriends(account);
+      if (!hidden) this.sendFriends(other);
+      return this.friendsOf(account);
+    },
+
+    accept({ account }, other) {
+      const mine = this.relation(account, other);
+      if (mine === 'friend') return this.friendsOf(account);
+      if (mine !== 'received') return { status: 404, error: 'no_request', message: 'This friend request is gone.' };
+      return this.befriend(account, other);
+    },
+
+    /// Removes a friend, declines their request or takes one's own back.
+    remove({ account }, other) {
+      const [mine, theirs] = [this.relation(account, other), this.relation(other, account)];
+      this.unrelate(account, other);
+      if (mine) this.sendFriends(account);
+      if (theirs) this.sendFriends(other);
+      return this.friendsOf(account);
+    },
+
+    block({ account }, other) {
+      if (this.isBlocked(account, other)) return this.friendsOf(account);
+      const [{ n }] = this.rows('SELECT COUNT(*) AS n FROM blocked WHERE account = ?', account);
+      if (n >= MAX_BLOCKED) return { status: 429, error: 'too_many_blocked', message: 'You blocked too many players.' };
+      const wereFriends = this.relation(account, other) === 'friend';
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec('INSERT INTO blocked VALUES (?, ?)', account, other);
+        // A request of theirs stays on their side, so they can't tell.
+        if (this.relation(other, account) === 'sent') this.sql.exec('DELETE FROM friends WHERE account = ? AND other = ?', account, other);
+        else this.unrelate(account, other);
+      });
+      this.sendFriends(account);
+      if (wereFriends) this.sendFriends(other);
+      return this.friendsOf(account);
+    },
+
+    /// A request they made meanwhile shows up now, so both sides always have a row
+    /// unless one blocked the other.
+    unblock({ account }, other) {
+      if (!this.isBlocked(account, other)) return this.friendsOf(account);
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec('DELETE FROM blocked WHERE account = ? AND other = ?', account, other);
+        if (this.relation(other, account) === 'sent') this.relate(account, other, 'received');
+      });
+      this.sendFriends(account);
+      return this.friendsOf(account);
+    },
+  };
+
+  // Friends
+
+  relation(account, other) {
+    return this.rows('SELECT state FROM friends WHERE account = ? AND other = ?', account, other)[0]?.state ?? null;
+  }
+
+  relate(account, other, state) {
+    this.sql.exec('INSERT OR REPLACE INTO friends VALUES (?, ?, ?, ?)', account, other, state, Date.now());
+  }
+
+  unrelate(account, other) {
+    this.sql.exec('DELETE FROM friends WHERE account = ? AND other = ?', account, other);
+    this.sql.exec('DELETE FROM friends WHERE account = ? AND other = ?', other, account);
+  }
+
+  isBlocked(account, other) {
+    return this.rows('SELECT 1 FROM blocked WHERE account = ? AND other = ?', account, other).length > 0;
+  }
+
+  count(account, state) {
+    return this.rows('SELECT COUNT(*) AS n FROM friends WHERE account = ? AND state = ?', account, state)[0].n;
+  }
+
+  befriend(account, other) {
+    if (this.count(account, 'friend') >= MAX_FRIENDS) return { status: 429, error: 'too_many_friends', message: 'Your friend list is full.' };
+    if (this.count(other, 'friend') >= MAX_FRIENDS) return { status: 429, error: 'too_many_friends', message: 'Their friend list is full.' };
+    this.ctx.storage.transactionSync(() => {
+      this.relate(account, other, 'friend');
+      this.relate(other, account, 'friend');
+    });
+    this.sendFriends(account);
+    this.sendFriends(other);
+    return this.friendsOf(account);
+  }
+
+  /// Someone's whole list, as `GET /v3/friends` and the socket give it.
+  friendsOf(account) {
+    const list = { friends: [], received: [], sent: [], blocked: [] };
+    for (const { other, state, since } of this.rows('SELECT other, state, since FROM friends WHERE account = ?', account)) {
+      if (state === 'friend') list.friends.push({ uuid: other, since, online: this.isOnline(other) });
+      else list[state].push({ uuid: other, since });
+    }
+    list.blocked = this.rows('SELECT other FROM blocked WHERE account = ?', account).map(({ other }) => other);
+    return list;
+  }
+
+  // Live updates. Each socket is tagged with its account and its computer's key, and keeps
+  // {account, device, connectedAt, expiresAt}, plus `gone` once this object let go of it (a
+  // closing socket is still listed for a while).
+
+  sockets(tag) {
+    return this.ctx.getWebSockets(tag).filter((ws) => !ws.deserializeAttachment()?.gone);
+  }
+
+  isOnline(account) {
+    return this.sockets(account).length > 0;
+  }
+
+  send(account, message) {
+    const text = JSON.stringify(message);
+    for (const ws of this.sockets(account)) {
+      try {
+        ws.send(text);
+      } catch {}
+    }
+  }
+
+  sendFriends(account) {
+    if (this.isOnline(account)) this.send(account, { type: 'friends', ...this.friendsOf(account) });
+  }
+
+  /// Tells someone's friends that they came online or went offline.
+  announce(account, online) {
+    for (const { other } of this.rows("SELECT other FROM friends WHERE account = ? AND state = 'friend'", account)) {
+      this.send(other, { type: 'presence', uuid: account, online });
+    }
+  }
+
+  /// `GET /v3/live`: the whole list at once, then every change as it happens.
+  async fetch(request) {
+    const device = await this.session(bearer(request, TOKEN_LEN));
+    if (!device) return signedOut();
+    const { account, key } = device;
+    const wasOnline = this.isOnline(account);
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server, [account, key]);
+    server.serializeAttachment({ account, device: key, connectedAt: Date.now(), expiresAt: device.expires_at });
+    const others = this.sockets(key).filter((ws) => ws !== server);
+    if (others.length >= MAX_SOCKETS_PER_DEVICE) {
+      this.letGo(others.reduce((a, b) => (this.lastHeard(a) <= this.lastHeard(b) ? a : b)), CLOSE_REPLACED, 'replaced');
+    }
+    server.send(JSON.stringify({ type: 'friends', ...this.friendsOf(account) }));
+    if (!wasOnline) this.announce(account, true);
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + this.idleMs);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  lastHeard(ws) {
+    const ping = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0;
+    return Math.max(ping, ws.deserializeAttachment()?.connectedAt ?? 0);
+  }
+
+  /// Closes a socket (or notes that it closed), and tells friends if it was the last.
+  letGo(ws, code, reason) {
+    const attachment = ws.deserializeAttachment();
+    const first = attachment && !attachment.gone;
+    if (first) ws.serializeAttachment({ ...attachment, gone: true });
+    try {
+      ws.close(code, reason);
+    } catch {}
+    if (first && !this.isOnline(attachment.account)) this.announce(attachment.account, false);
+  }
+
+  closeDevice(key) {
+    for (const ws of this.sockets(key)) this.letGo(ws, CLOSE_SIGNED_OUT, 'signed out');
+  }
+
+  forgetDevice(key) {
+    this.sql.exec('DELETE FROM devices WHERE key = ?', key);
+    this.closeDevice(key);
+  }
+
+  /// One check for every socket, while there are any: lets go of the quiet ones (a
+  /// computer that lost its network never closes its socket) and of ended sessions.
+  async alarm() {
+    const now = Date.now();
+    for (const ws of this.sockets()) {
+      if (ws.deserializeAttachment().expiresAt <= now) this.letGo(ws, CLOSE_SIGNED_OUT, 'signed out');
+      else if (now - this.lastHeard(ws) >= this.idleMs) this.letGo(ws, 1001, 'quiet');
+    }
+    if (this.sockets().length) await this.ctx.storage.setAlarm(now + this.idleMs);
+  }
+
+  async webSocketMessage(ws) {
+    // Only "ping" is expected, and that's answered without coming here.
+    this.letGo(ws, 1003, 'only "ping" is expected');
+  }
+
+  async webSocketClose(ws, code) {
+    this.letGo(ws, code === 1005 || code === 1006 ? 1000 : code, '');
+  }
+
+  async webSocketError(ws) {
+    this.letGo(ws, 1011, '');
   }
 }
