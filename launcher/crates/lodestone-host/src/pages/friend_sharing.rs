@@ -14,8 +14,8 @@ use lodestone_ui::{
 };
 
 use crate::{
-    friends::{FriendSharing, Phase, Renew, is_connected, is_shared},
-    i18n::{InstanceMsg as M, InstancePlural as P, t, trn},
+    friends::{FriendRow, FriendSharing, Phase, Renew, is_connected, is_shared},
+    i18n::{InstanceMsg as M, InstancePlural as P, t, tr, trn},
 };
 
 /// The section for the instance `instance`.
@@ -136,6 +136,9 @@ pub fn friend_rows(sharing: &Entity<FriendSharing>, instance: &str, cx: &App) ->
                     .font_family(lodestone_ui::theme::fonts::mono())
                     .child(friend.safety_code.clone()),
             )
+            .when_some(friend.account.as_ref(), |this, name| {
+                this.child(tag(tr!(M::FriendsAccount, name = name), ink::muted()))
+            })
             .when(!friend.verified, |this| {
                 this.child(tag(t(M::FriendsNotVerified), colors::YELLOW))
             })
@@ -215,7 +218,7 @@ pub fn friend_rows(sharing: &Entity<FriendSharing>, instance: &str, cx: &App) ->
             .as_ref()
             .is_some_and(|(key, at)| key == &friend.key && at == instance)
         {
-            rows.push(confirm_row(sharing, &friend.name));
+            rows.push(confirm_row(sharing, friend));
         }
     }
     rows
@@ -339,10 +342,14 @@ fn certificate_rows(sharing: &Entity<FriendSharing>, model: &FriendSharing) -> V
 
 /// Before the first share with a friend whose safety code wasn't compared: a warning,
 /// "Share anyway" and "Cancel".
-fn confirm_row(sharing: &Entity<FriendSharing>, name: &str) -> AnyElement {
-    let friend = lodestone_ui::components::ObjectChip::new(name.to_string())
+fn confirm_row(sharing: &Entity<FriendSharing>, row: &FriendRow) -> AnyElement {
+    let friend = lodestone_ui::components::ObjectChip::new(row.name.clone())
         .kind(lodestone_ui::components::Kind::Friend)
         .id("friends-confirm-friend");
+    let warning = match &row.account {
+        Some(name) => tr!(M::FriendsConfirmAccount, name = name),
+        None => t(M::FriendsConfirmUnverified).to_string(),
+    };
     let (share, cancel) = (sharing.clone(), sharing.clone());
     div()
         .id("friends-confirm")
@@ -368,7 +375,7 @@ fn confirm_row(sharing: &Entity<FriendSharing>, name: &str) -> AnyElement {
                 .flex_col()
                 .gap(px(6.))
                 .child(friend)
-                .child(t(M::FriendsConfirmUnverified)),
+                .child(warning),
         )
         .child(
             Button::new("friends-confirm-share", t(M::FriendsShareAnyway))

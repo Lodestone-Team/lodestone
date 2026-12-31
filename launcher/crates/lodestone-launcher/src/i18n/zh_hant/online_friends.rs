@@ -20,6 +20,8 @@ pub fn text(message: M) -> &'static str {
         M::YouBlocked => "你封鎖了 {name}。請先解除封鎖。",
         M::ActionFailed => "操作失敗：{error}",
         M::WantsToBeFriends => "想加你為好友",
+        M::OnFriendList => "已透過連結成為好友。對方的啟動器顯示其玩家名稱為 {name}。",
+        M::InviteNoAccount => "{name} 還沒有開啟此功能。你們仍是透過連結新增的好友。",
         M::Accept => "接受",
         M::Decline => "拒絕",
         M::Block => "封鎖",

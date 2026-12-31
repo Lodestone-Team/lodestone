@@ -39,6 +39,14 @@ fn core(friends: Vec<(char, Vec<&str>, bool)>) -> CoreFriends {
     }
 }
 
+fn account(name: &str) -> StatePlayer {
+    StatePlayer {
+        name: name.into(),
+        uuid: [7; 16],
+        offline: false,
+    }
+}
+
 fn key(c: char) -> String {
     c.to_string().repeat(64)
 }
@@ -204,18 +212,31 @@ fn only_changes_the_core_cares_about_sync_again() {
     book.friends[0].sent_seq = 9;
     assert_eq!(SyncView::of(&book), view);
     // the Launcher's: hiding, renaming, verifying, retiring, a retired core
-    let changes: [fn(&mut Book); 5] = [
+    let changes: [fn(&mut Book); 6] = [
         |b| b.friends[0].hidden = true,
         |b| b.friends[0].nickname = Some("Al".into()),
         |b| b.friends[0].verified = true,
         |b| b.friends[0].status = FriendStatus::Retired,
         |b| b.retired_cores.push("11".repeat(32)),
+        |b| b.friends[0].account = Some(account("Alex_mc")),
     ];
     for change in changes {
         let mut changed = book.clone();
         change(&mut changed);
         assert_ne!(SyncView::of(&changed), view);
     }
+}
+
+#[test]
+fn a_row_says_which_minecraft_name_the_friend_was_added_by() {
+    let mut alex = friend('a', "Alex", FriendStatus::Active);
+    alex.account = Some(account("Alex_mc"));
+    // only their launcher's claim: not what they were added by
+    let mut sam = friend('b', "Sam", FriendStatus::Active);
+    sam.player = Some(account("Sam_mc"));
+    let rows = listed(&book("Me", vec![alex, sam]));
+    assert_eq!(rows[0].account.as_deref(), Some("Alex_mc"));
+    assert_eq!(rows[1].account, None);
 }
 
 #[test]

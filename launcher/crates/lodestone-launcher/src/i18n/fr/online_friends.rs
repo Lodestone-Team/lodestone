@@ -22,6 +22,12 @@ pub fn text(message: M) -> &'static str {
         M::YouBlocked => "Vous avez bloqué {name}. Débloquez d’abord ce joueur.",
         M::ActionFailed => "Cela n’a pas fonctionné\u{a0}: {error}",
         M::WantsToBeFriends => "Veut être votre ami",
+        M::OnFriendList => {
+            "Déjà votre ami par lien. Son launcher indique qu’il joue sous le nom {name}."
+        }
+        M::InviteNoAccount => {
+            "{name} n’a pas encore activé cette fonction. Vous restez amis par lien."
+        }
         M::Accept => "Accepter",
         M::Decline => "Refuser",
         M::Block => "Bloquer",

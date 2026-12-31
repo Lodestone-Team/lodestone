@@ -28,6 +28,11 @@ crate::i18n::messages! {
         /// {error} is what went wrong.
         ActionFailed = "That didn't work: {error}",
         WantsToBeFriends = "Wants to be friends",
+        /// Under a friend from the friend list who could be asked here too. {name} is the
+        /// Minecraft name their launcher gave; nobody checked it.
+        OnFriendList = "Already your friend by link. Their launcher says they play as {name}.",
+        /// Asking such a friend failed. {name} is the friend.
+        InviteNoAccount = "{name} hasn't turned this on yet. You're still friends by link.",
         Accept = "Accept",
         Decline = "Decline",
         Block = "Block",

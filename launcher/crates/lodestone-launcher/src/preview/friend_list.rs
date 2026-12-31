@@ -172,7 +172,11 @@ pub fn apply(scene: &str, servers: &mut Servers, cx: &mut Context<Servers>) {
     };
     match scene {
         "servers-friend-list-online" | "servers-friend-list-online-turn-off" => {
-            servers.preview_friend_list(base("", Vec::new()));
+            let mut lou = friend(0x55, "Lou", FriendStatus::Active, true);
+            lou.player = Some(player("LouBuilds", 0xc7));
+            let mut list = base("Peter", vec![lou]);
+            list.opened = false;
+            servers.preview_friend_list(list);
             let players = [
                 ("RobinHood_7", 0xc6),
                 ("Alex", 0xc1),

@@ -52,6 +52,39 @@ in this document (`services/connect/README.md`, "Protocol (v3)" and "Privacy").
 - Each computer pairs apart, so a friend with two computers is on the list twice.
 - **Ending the friendship** takes the friend off the friend list, unless a friend link had
   put them there.
+- **Friends from before** (by link) are offered in the section, each with **Send request**,
+  when their launcher says which Minecraft account they play as. Nothing is sent by
+  itself: nobody checked that claim. Once they accept, both launchers see that they're
+  paired already, so nothing is made twice, and the friendship by link outlives this one.
+- **Lodestone Host** needs no account: it shares with whoever is on the friend list, so
+  these friends show up in an instance's Settings too, with the name they were added by
+  (`Friend::account`, noted only for friends that pairing put on the list). The first
+  share still asks when safety codes weren't compared. The Host doesn't show who is
+  online, only who is connected to its servers.
+
+### What of the older system can go
+
+A proposal; nothing is removed yet. Pairing by itself is built on the older system, so
+**none of the service's v1 or v2 can go**: only a way people use it.
+
+| Part | Verdict | Why |
+|---|---|---|
+| Invite links (`/v1`, `/j/`) | Stays | Work for anyone, without a friendship; released hosts keep stable links |
+| Pairing mailboxes (`/v2/pairs`) | Stays | Launchers that pair by themselves use them, as friend links do |
+| Slots and meetings (rest of `/v2`) | Stays | How every friend finds and reaches a core, addresses sealed |
+| The friend list, safety codes, the core's list | Stays | Hold the pair secrets that joining needs |
+| Friend links by hand (`/f/`, "Add friend") | Stays, could be shown less | The only way for offline accounts, and for a friend who hasn't turned this on |
+| Checking friends' slots every 5 minutes | Could go for account friends | Their launcher could say "look again" over the live connection |
+
+In order, each when the one before has been out for a while:
+
+1. Release this, with links as they are.
+2. For people who turned it on, put "Add friend" by link behind a smaller button.
+3. Replace the 5-minute check for account friends whose launchers are both new enough. It
+   saves the most requests, and older launchers keep checking.
+4. Look at `/v2` again only if joining itself is ever moved to accounts. That would give
+   the service either addresses or the job of passing on sealed ones, and would still
+   leave offline accounts without friends.
 
 To test it with two launchers: `node --test test/launcher.e2e.js` in `services/connect`.
 

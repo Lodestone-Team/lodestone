@@ -20,6 +20,8 @@ pub fn text(message: M) -> &'static str {
         M::YouBlocked => "你屏蔽了 {name}。请先取消屏蔽。",
         M::ActionFailed => "操作失败：{error}",
         M::WantsToBeFriends => "想加你为好友",
+        M::OnFriendList => "已通过链接成为好友。对方的启动器显示其玩家名为 {name}。",
+        M::InviteNoAccount => "{name} 还没有开启此功能。你们仍是通过链接添加的好友。",
         M::Accept => "接受",
         M::Decline => "拒绝",
         M::Block => "屏蔽",

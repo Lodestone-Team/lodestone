@@ -140,6 +140,10 @@ pub struct Friend {
     /// one arrives: see [`Friend::minecraft`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub player: Option<StatePlayer>,
+    /// The Minecraft account this person added them by, when pairing put them on the
+    /// list ([`crate::account_pairing`]): the service checked that account.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<StatePlayer>,
 }
 
 impl std::fmt::Debug for Friend {
@@ -155,6 +159,7 @@ impl std::fmt::Debug for Friend {
             .field("sent_seq", &self.sent_seq)
             .field("hidden", &self.hidden)
             .field("player", &self.player)
+            .field("account", &self.account)
             .finish_non_exhaustive()
     }
 }

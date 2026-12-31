@@ -104,6 +104,8 @@ pub struct FriendRow {
     /// Their Minecraft accounts, as their state lists them: put on a server's
     /// whitelist when it's shared with them ([`crate::whitelist`]).
     pub players: Vec<StatePlayer>,
+    /// The Minecraft name they were added by, when they weren't added with a link.
+    pub account: Option<String>,
 }
 
 /// The friends things can be shared with: active and not hidden (a hidden friend is
@@ -123,6 +125,7 @@ pub fn listed(book: &Book) -> Vec<FriendRow> {
                 .as_ref()
                 .map(|state| state.players.clone())
                 .unwrap_or_default(),
+            account: f.account.as_ref().map(|account| account.name.clone()),
         })
         .collect();
     rows.sort_by(|a, b| {
@@ -149,6 +152,8 @@ pub struct SyncView {
     name: String,
     /// Each friend's key, name shown, status, hidden and verified.
     friends: Vec<(String, String, FriendStatus, bool, bool)>,
+    /// The accounts friends were added by, by friend: only the rows show them.
+    accounts: Vec<(String, String)>,
     retired_cores: Vec<String>,
 }
 
@@ -168,6 +173,11 @@ impl SyncView {
                         f.verified,
                     )
                 })
+                .collect(),
+            accounts: book
+                .friends
+                .iter()
+                .filter_map(|f| Some((f.key.clone(), f.account.as_ref()?.name.clone())))
                 .collect(),
             retired_cores: book.retired_cores.clone(),
         }
@@ -994,6 +1004,7 @@ impl FriendSharing {
                 uuid: [c as u8; 16],
                 offline: false,
             }],
+            account: (c == 'c').then(|| format!("{name}_mc")),
         };
         let friend = |c: char, name: &str, shared: bool, connected: bool| CoreFriend {
             key: key(c),

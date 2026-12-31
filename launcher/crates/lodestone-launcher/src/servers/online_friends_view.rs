@@ -16,7 +16,7 @@ use crate::{
         Button, ButtonSize, ButtonVariant, Icon,
         a11y::{Accessible, Role},
     },
-    i18n::{CommonMsg, OnlineFriendsMsg as M, OnlineFriendsPlural as P, t, trn},
+    i18n::{CommonMsg, OnlineFriendsMsg as M, OnlineFriendsPlural as P, t, tr, trn},
     skin::Skinned,
     theme::{self, colors, fonts, px, radius, text, weights},
 };
@@ -202,6 +202,20 @@ impl Servers {
                     .into_any_element(),
             );
         }
+        if online.phase == Phase::Live {
+            for (name, player) in self.friends_to_invite() {
+                let uuid = Uuid::from_bytes(player.uuid);
+                let ask = self.online_action(uuid, "invite", M::SendRequest, Change::Request, cx);
+                let status = tr!(M::OnFriendList, name = player.name);
+                body.push(self.online_row_named(
+                    uuid,
+                    name.into(),
+                    colors::GRAY_500,
+                    status.into(),
+                    vec![ask],
+                ));
+            }
+        }
         for uuid in &lists.blocked {
             let unblock = self.online_action(*uuid, "unblock", M::Unblock, Change::Unblock, cx);
             body.push(self.online_row(*uuid, colors::GRAY_500, M::Blocked, vec![unblock]));
@@ -294,6 +308,17 @@ impl Servers {
         actions: Vec<Button>,
     ) -> AnyElement {
         let name = self.online.shown_name(&player);
+        self.online_row_named(player, name, dot, t(status).into(), actions)
+    }
+
+    fn online_row_named(
+        &self,
+        player: Uuid,
+        name: SharedString,
+        dot: theme::Color,
+        status: SharedString,
+        actions: Vec<Button>,
+    ) -> AnyElement {
         let id = SharedString::from(format!("online-friend-{}", player.simple()));
         let head = match self.friend_list.heads.get(player.as_bytes()) {
             Some(super::friend_list::Head::Ready(image)) => Some(image.clone()),
@@ -301,7 +326,7 @@ impl Servers {
         };
         row()
             .id(id.clone())
-            .accessible(Role::ListItem, id, format!("{name}: {}", t(status)))
+            .accessible(Role::ListItem, id, format!("{name}: {status}"))
             .child(div().flex_none().size(px(8.)).rounded_full().bg(dot))
             .children(face(head, 24.))
             .child(
@@ -317,7 +342,7 @@ impl Servers {
                             .text_color(crate::theme::ink::text())
                             .child(name),
                     )
-                    .child(note(t(status))),
+                    .child(note(status)),
             )
             .children(actions)
             .into_any_element()

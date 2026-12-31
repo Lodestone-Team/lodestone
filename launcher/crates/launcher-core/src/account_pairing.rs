@@ -17,7 +17,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::friend_list::{FriendStatus, Friends, FriendsError};
+use crate::friend_list::{FriendStatus, Friends, FriendsError, StatePlayer};
 
 /// What one launcher tells the other's. Keys are person keys, 64 hex digits.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -109,6 +109,19 @@ impl Friends {
         }
         self.accept_reply(code.unwrap_or_default(), key).await?;
         Ok(true)
+    }
+
+    /// Notes which Minecraft account each of these friends (by key) was added by.
+    pub fn set_accounts(&mut self, accounts: &[(String, StatePlayer)]) -> Result<(), FriendsError> {
+        self.reload()?;
+        self.modify(|book| {
+            for friend in &mut book.friends {
+                if let Some((_, account)) = accounts.iter().find(|(key, _)| *key == friend.key) {
+                    friend.account = Some(account.clone());
+                }
+            }
+            Ok(())
+        })
     }
 }
 

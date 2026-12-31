@@ -30,7 +30,7 @@ use launcher_core::{
     account_friends::{self as api, Change, FriendLists, Live, LiveEvent},
     account_pairing::PairMessage,
     account_service::{self, AccountError, PlayerCertificate},
-    friend_list::{FriendStatus, now},
+    friend_list::{FriendStatus, StatePlayer, now},
     storage,
 };
 use serde::{Deserialize, Serialize};
@@ -441,8 +441,16 @@ impl Servers {
                 match result {
                     Ok(lists) => this.online_lists_after_change(lists, cx),
                     Err(err) => {
-                        let name = this.online.shown_name(&player);
-                        this.online.error = Some(message(&err, &name));
+                        let invited = this.friends_to_invite();
+                        let invited = invited.iter().find(|(_, p)| p.uuid == *player.as_bytes());
+                        this.online.error = Some(match (&err, invited) {
+                            (AccountError::Refused { code, .. }, Some((name, _)))
+                                if code == "no_account" =>
+                            {
+                                tr!(M::InviteNoAccount, name = name).into()
+                            }
+                            _ => message(&err, &this.online.shown_name(&player)),
+                        });
                     }
                 }
                 cx.notify();
@@ -532,9 +540,10 @@ impl Servers {
                     return;
                 }
             }
-            this.update(cx, |this, _| {
+            this.update(cx, |this, cx| {
                 this.online.names_task = None;
                 this.online.save();
+                this.note_accounts(cx);
             })
             .ok();
         }));
@@ -561,6 +570,7 @@ impl Servers {
                         let person = snapshot.map(|s| s.key).unwrap_or_default();
                         this.online.pairs_are_of(&person);
                         this.online.pairs_known = true;
+                        this.note_accounts(cx);
                         this.pair_online(cx);
                     }
                     Err(err) => log::warn!("not pairing with friends: {err}"),
@@ -741,6 +751,7 @@ impl Servers {
                 this.online.pairs_are_of(&person);
                 let message = then(this, done, cx)?;
                 this.online.save();
+                this.note_accounts(cx);
                 cx.notify();
                 Some((message, this.online.token.clone()?))
             });
@@ -759,10 +770,74 @@ impl Servers {
         .detach();
     }
 
+    /// Writes on the friend list which account each friend that pairing put there was
+    /// added by, for Lodestone Host to show. Not on one who was there already: an
+    /// account friend can name any key, so that would let them pose as someone else.
+    fn note_accounts(&mut self, cx: &mut Context<Self>) {
+        let Some(pairs) = self.online.pairs() else {
+            return;
+        };
+        let mut accounts = Vec::new();
+        for (uuid, keys) in &pairs.friends {
+            let Some(name) = self.online.name(uuid) else {
+                continue;
+            };
+            let account = StatePlayer {
+                name: name.to_string(),
+                uuid: *uuid.as_bytes(),
+                offline: false,
+            };
+            for key in keys.iter().filter(|(_, made)| **made).map(|(key, _)| key) {
+                let friend = self.friend_list.friend(key);
+                if friend.is_some_and(|f| f.account.as_ref() != Some(&account)) {
+                    accounts.push((key.clone(), account.clone()));
+                }
+            }
+        }
+        if accounts.is_empty() {
+            return;
+        }
+        let noting = self.friend_op(
+            cx,
+            false,
+            Box::new(move |friends| async move { friends.set_accounts(&accounts) }.boxed()),
+        );
+        cx.spawn(async move |_, _| {
+            if let Err(err) = noting.await {
+                log::warn!("noting friends' accounts: {err}");
+            }
+        })
+        .detach();
+    }
+
+    /// Friends on the friend list who aren't account friends (or asked) yet, with the
+    /// Minecraft account their launcher says they play as. Nobody checked that claim, so
+    /// a request to it is only sent when the person asks for it.
+    pub(super) fn friends_to_invite(&self) -> Vec<(String, StatePlayer)> {
+        let known: HashSet<Uuid> = self.online.lists.players().collect();
+        let mut seen = HashSet::new();
+        let friends = self.friend_list.snapshot.book.friends.iter();
+        let mut invite: Vec<_> = friends
+            .filter(|f| f.status == FriendStatus::Active && !f.hidden)
+            .filter_map(|f| Some((f.display_name().to_string(), f.minecraft()?.clone())))
+            .filter(|(_, player)| {
+                let uuid = Uuid::from_bytes(player.uuid);
+                !known.contains(&uuid) && self.online.account != Some(uuid) && seen.insert(uuid)
+            })
+            .collect();
+        invite.sort_by_key(|(name, _)| name.to_lowercase());
+        invite
+    }
+
     /// Takes the people who aren't friends any more off the friend list, if pairing put
     /// them there.
     fn unpair_former_friends(&mut self, cx: &mut Context<Self>) {
         let friends: HashSet<Uuid> = self.online.lists.friends.iter().map(|f| f.uuid).collect();
+        // added again, they're offered a link like anyone new
+        self.online.offers.retain(|uuid, _| friends.contains(uuid));
+        self.online
+            .waiting_since
+            .retain(|uuid, _| friends.contains(uuid));
         let Some(pairs) = self.online.pairs_mut() else {
             return;
         };
@@ -1113,6 +1188,25 @@ mod two_launchers {
             both.iter().all(|l| listed(l, cx) == [FriendStatus::Active])
         });
 
+        // what Lodestone Host shows them by
+        let account = |l: &Launcher, cx: &mut gpui::TestAppContext| {
+            l.servers.read_with(cx, |this, _| {
+                let friend = this.friend_list.snapshot.book.friends.first();
+                friend.and_then(|f| Some(f.account.as_ref()?.uuid))
+            })
+        };
+        for l in both {
+            l.servers.update(cx, |this, cx| {
+                this.online.know(ana.uuid, "Ana".into());
+                this.online.know(ben.uuid, "Ben".into());
+                this.note_accounts(cx);
+            });
+        }
+        wait_for("both know which account the friend is", cx, |cx| {
+            account(&ana, cx) == Some(*ben.uuid.as_bytes())
+                && account(&ben, cx) == Some(*ana.uuid.as_bytes())
+        });
+
         ben.servers.update(cx, |this, cx| {
             this.change_online_friend(Change::Remove, ana.uuid, cx)
         });
@@ -1120,5 +1214,96 @@ mod two_launchers {
             both.iter()
                 .all(|l| online(l, cx).1.friends.is_empty() && listed(l, cx).is_empty())
         });
+
+        // Friends by link, as before accounts: made here the way people do.
+        fn op<T: Send + 'static>(
+            l: &Launcher,
+            cx: &mut gpui::TestAppContext,
+            op: crate::servers::friend_list::FriendOp<T>,
+        ) -> T {
+            let task = l
+                .servers
+                .update(cx, |this, cx| this.friend_op(cx, true, op));
+            let mut task = task.boxed_local();
+            let mut done = None;
+            wait_for("a friend list step", cx, |_| {
+                done = task.as_mut().now_or_never();
+                done.is_some()
+            });
+            done.unwrap().unwrap()
+        }
+        for l in both {
+            let players = l.servers.update(cx, |this, cx| this.my_players(cx));
+            op(
+                l,
+                cx,
+                Box::new(move |f| async move { f.set_players(players) }.boxed()),
+            );
+        }
+        let (code, link) = op(
+            &ana,
+            cx,
+            Box::new(|f| async move { f.pairing_link(None).await }.boxed()),
+        );
+        let key = op(
+            &ben,
+            cx,
+            Box::new(move |f| {
+                async move { f.answer_link(&link).await.map(|_| f.me().to_hex()) }.boxed()
+            }),
+        );
+        op(
+            &ana,
+            cx,
+            Box::new(move |f| async move { f.accept_reply(&code, &key).await }.boxed()),
+        );
+        for l in [&ben, &ana] {
+            l.servers
+                .update(cx, |this, cx| this.friend_refresh(cx))
+                .detach();
+            wait_for("friends by link, to be asked here", cx, |cx| {
+                listed(l, cx) == [FriendStatus::Active]
+                    && l.servers
+                        .read_with(cx, |this, _| this.friends_to_invite().len() == 1)
+            });
+        }
+
+        // Asked and accepted, they're the same one friend on each list...
+        ana.servers.update(cx, |this, cx| {
+            let (_, player) = this.friends_to_invite().remove(0);
+            assert_eq!(player.uuid, *ben.uuid.as_bytes());
+            this.change_online_friend(Change::Request, ben.uuid, cx)
+        });
+        wait_for("Ben sees the second request", cx, |cx| {
+            !online(&ben, cx).1.received.is_empty()
+        });
+        ben.servers.update(cx, |this, cx| {
+            this.change_online_friend(Change::Accept, ana.uuid, cx)
+        });
+        wait_for("both know they were paired already", cx, |cx| {
+            both.iter().all(|l| {
+                l.servers.read_with(cx, |this, _| {
+                    let pairs = this.online.pairs().unwrap();
+                    let made = pairs.friends.values().flat_map(|keys| keys.values());
+                    made.eq([&false])
+                })
+            })
+        });
+        for l in both {
+            assert_eq!(listed(l, cx), [FriendStatus::Active]);
+            assert_eq!(account(l, cx), None);
+            l.servers
+                .read_with(cx, |this, _| assert!(this.friends_to_invite().is_empty()));
+        }
+        // ...and stay friends by link when the friendship here ends
+        ben.servers.update(cx, |this, cx| {
+            this.change_online_friend(Change::Remove, ana.uuid, cx)
+        });
+        wait_for("they aren't friends here any more", cx, |cx| {
+            both.iter().all(|l| online(l, cx).1.friends.is_empty())
+        });
+        for l in both {
+            assert_eq!(listed(l, cx), [FriendStatus::Active]);
+        }
     }
 }
