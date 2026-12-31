@@ -8,16 +8,16 @@
 //! It signs in to Microsoft in the browser, gets the player certificate from Mojang,
 //! signs in to the service with it, and signs out again. Nothing is saved, and tokens
 //! and keys are never printed. `--as-minecraft-launcher` signs in as the official
-//! launcher's client instead (the launcher's developer option), by pasting the address
-//! of the page it ends on. `--service URL` uses another service.
+//! launcher's client instead (the launcher's developer option), with a short code to type
+//! at Microsoft's page. `--service URL` uses another service.
 
-use std::{io::Write as _, time::Duration};
+use std::time::Duration;
 
 use anyhow::{Context as _, bail};
-use futures::executor::block_on;
+use futures::{FutureExt as _, executor::block_on};
 use launcher_core::{
     account_service::{self, PlayerCertificate},
-    auth::{AuthError, Authenticator, MsaConfig},
+    auth::{AuthError, Authenticator, ClientIdentity, MsaConfig},
     http,
 };
 use lodestone_connect::{Service, friend::crypto::PersonKey};
@@ -52,13 +52,15 @@ async fn run(service: &Service, as_minecraft_launcher: bool) -> anyhow::Result<(
 
     let auth = Authenticator::new(client.clone(), MsaConfig::from_env());
     let tokens = if as_minecraft_launcher {
-        let sign_in = auth.start_link_sign_in();
-        println!("Open this address and sign in:\n\n{}\n", sign_in.url());
-        println!("It ends on a blank page. Paste that page's address here:");
-        std::io::stdout().flush()?;
-        let mut pasted = String::new();
-        std::io::stdin().read_line(&mut pasted)?;
-        auth.complete_link_sign_in(&sign_in, pasted.trim()).await?
+        let code = auth
+            .start_device_code(ClientIdentity::MinecraftLauncher)
+            .await?;
+        println!(
+            "Open {} and enter this code: {}\n\nWaiting for you to sign in...",
+            code.verification_uri, code.user_code
+        );
+        let sleep = |wait| async move { std::thread::sleep(wait) }.boxed_local();
+        auth.complete_device_code(&code, &sleep).await?
     } else {
         let sign_in = auth.start_browser_sign_in(Duration::from_secs(10 * 60))?;
         println!("Open this address and sign in:\n\n{}\n", sign_in.url());
