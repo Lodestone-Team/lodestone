@@ -403,6 +403,12 @@ cf deploy
 curl https://connect.lodestone.cc/v1/health
 ```
 
+**The dev deployment** is connect-dev.lodestone.cc, a Worker of its own
+(`lodestone-connect-dev`) with its own data. Add `--mode dev` to both `cf deploy`
+commands to put a branch there. To use it, set a developer build's Settings › Developer ›
+**Connect service (relay)** to `https://connect-dev.lodestone.cc`. Friends must use the same
+one to find each other.
+
 `cf deploy` reads `cloudflare.config.ts`; keep `wrangler.jsonc` (used by `npm run dev`
 and the tests) in step with it. The Worker serves only `connect.lodestone.cc`: its
 workers.dev address is off, since the account's workers.dev subdomain carries a
