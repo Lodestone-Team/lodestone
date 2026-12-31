@@ -10,6 +10,7 @@
 //! written to the JSON files in the data directory.
 
 pub mod account_friends;
+pub mod account_pairing;
 pub mod account_service;
 pub mod accounts;
 pub mod auth;

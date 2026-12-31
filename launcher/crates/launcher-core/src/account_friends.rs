@@ -95,6 +95,31 @@ pub async fn change(
     answer(&http::send(client, request).await.map_err(network)?)
 }
 
+/// Passes `message` to a friend's open launchers. False when none is open.
+pub async fn tell(
+    client: &dyn HttpClient,
+    service: &Service,
+    token: &Secret,
+    friend: Uuid,
+    message: &str,
+) -> Result<bool, AccountError> {
+    #[derive(Deserialize)]
+    struct Told {
+        delivered: bool,
+    }
+    let url = format!(
+        "{}/v3/friends/{}/message",
+        service.base_url(),
+        friend.simple()
+    );
+    let body = serde_json::to_vec(&serde_json::json!({ "message": message }))
+        .map_err(|err| AccountError::Network(err.to_string()))?;
+    let post =
+        http::with_body(Method::POST, &url, token, "application/json", body).map_err(request)?;
+    let told: Told = answer(&http::send(client, post).await.map_err(network)?)?;
+    Ok(told.delivered)
+}
+
 /// A Minecraft player, as Mojang names them now.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Player {
@@ -231,6 +256,11 @@ pub enum LiveEvent {
         uuid: Uuid,
         online: bool,
     },
+    /// A friend's launcher says something to this one ([`crate::account_pairing`]).
+    Message {
+        from: Uuid,
+        message: String,
+    },
     /// The connection was lost or couldn't be made; it's tried again by itself.
     Lost(String),
     /// The session ended, and so did this: sign in again.
@@ -244,6 +274,10 @@ enum Message {
     Presence {
         uuid: Uuid,
         online: bool,
+    },
+    Message {
+        from: Uuid,
+        message: String,
     },
     /// Something a newer service says.
     #[serde(other)]
@@ -338,6 +372,7 @@ async fn listen(
         let event = match serde_json::from_value(message) {
             Ok(Message::Friends(lists)) => LiveEvent::Lists(lists),
             Ok(Message::Presence { uuid, online }) => LiveEvent::Presence { uuid, online },
+            Ok(Message::Message { from, message }) => LiveEvent::Message { from, message },
             Ok(Message::Other) => continue,
             Err(err) => {
                 log::warn!("a garbled message from the account service: {err}");

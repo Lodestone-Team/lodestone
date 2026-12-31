@@ -220,14 +220,19 @@ Everything here needs a session, and names players by UUID (32 hex digits).
 | `PUT /v3/friends/<uuid>` | Asks to be friends; accepts if they already asked |
 | `POST /v3/friends/<uuid>/accept` | Accepts their request |
 | `DELETE /v3/friends/<uuid>` | Removes a friend, declines a request, or takes one back |
+| `POST /v3/friends/<uuid>/message` | Passes `{"message"}` (at most 1000 characters) to a friend's open launchers: `{"delivered"}` |
 | `PUT /v3/blocked/<uuid>`, `DELETE ...` | Blocks (which ends a friendship) or unblocks |
 | `GET /v3/live` | A WebSocket with live updates |
 
-Each answers `200` with the whole list: `{"friends": [{"uuid", "since", "online"}],
+Each but `message` answers `200` with the whole list: `{"friends": [{"uuid", "since", "online"}],
 "received": [{"uuid", "since"}], "sent": [...], "blocked": ["<uuid>"]}`. The WebSocket
 sends the same list with `"type": "friends"` when it opens and after each change, and
 `{"type": "presence", "uuid", "online"}` when a friend comes online (their first socket)
 or goes offline (their last). Only friends hear that.
+
+Friends' launchers use messages (`{"type": "message", "from", "message"}` on the socket,
+never stored) to pair for joining each other's servers, as a friend link would:
+`launcher-core/src/account_pairing.rs`.
 
 Clients send `ping` every 90 seconds and get `pong` without waking the object; a socket
 quiet for 4 minutes is let go. Nothing else may be sent. Close codes: `4001` the session

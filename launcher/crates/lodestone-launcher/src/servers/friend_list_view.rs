@@ -454,7 +454,11 @@ impl Servers {
         if list.refreshing {
             body.push(row().child(working(t(M::Refreshing))).into_any_element());
         }
-        if !book.links.is_empty() {
+        if book
+            .links
+            .iter()
+            .any(|l| !self.online.is_pairing_link(&l.code))
+        {
             body.push(self.render_links(cx));
         }
         let friends = list.sorted();
@@ -606,7 +610,11 @@ impl Servers {
                         .on_click(cx.listener(|this, _, _, cx| this.check_friend_replies(cx))),
                 ),
         );
-        for link in &list.snapshot.book.links {
+        let links = &list.snapshot.book.links;
+        for link in links
+            .iter()
+            .filter(|l| !self.online.is_pairing_link(&l.code))
+        {
             let code = link.code.clone();
             let id = format!("friend-link-{}", link.code.to_lowercase());
             let answers: Vec<&&LinkReply> =

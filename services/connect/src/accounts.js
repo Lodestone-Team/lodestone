@@ -18,6 +18,8 @@ const MAX_FRIENDS = 200;
 const MAX_SENT = 50;
 const MAX_RECEIVED = 200;
 const MAX_BLOCKED = 500;
+/// The longest message one friend's launcher passes to another's.
+const MAX_MESSAGE = 1000;
 /// A computer's sockets at once: its Launcher and its Host, and an old one of each that
 /// isn't noticed gone yet. One more replaces the one heard from longest ago.
 const MAX_SOCKETS_PER_DEVICE = 4;
@@ -89,7 +91,16 @@ export async function routeV3(request, env, parts) {
   const call = signedInCall(request.method, parts.slice(1));
   if (!call) return error(404, 'unknown', 'Unknown request.');
   if (!(await allowed(env.ACCOUNT_LIMIT, request))) return rateLimited('requests');
-  const result = await hub.call(token, call.name, call.other);
+  let body;
+  if (call.name === 'message') {
+    try {
+      body = JSON.parse(await readBody(request));
+    } catch {}
+    if (typeof body?.message !== 'string' || !body.message || body.message.length > MAX_MESSAGE) {
+      return error(400, 'bad_body', `Send {"message"}, at most ${MAX_MESSAGE} characters.`);
+    }
+  }
+  const result = await hub.call(token, call.name, call.other, body?.message);
   return result.error ? error(result.status, result.error, result.message) : json(200, result);
 }
 
@@ -101,6 +112,7 @@ function signedInCall(method, [kind, other, action]) {
   }
   if (!isHex(other, 32)) return null;
   if (action === 'accept' && name === 'POST friends') return { name: 'accept', other };
+  if (action === 'message' && name === 'POST friends') return { name: 'message', other };
   if (action !== undefined) return null;
   const about = { 'PUT friends': 'request', 'DELETE friends': 'remove', 'PUT blocked': 'block', 'DELETE blocked': 'unblock' }[name];
   return about ? { name: about, other } : null;
@@ -307,12 +319,12 @@ export class Hub extends DurableObject {
   }
 
   /// Does `name`, one of `calls`, for whoever `token` is a session of.
-  async call(token, name, other) {
+  async call(token, name, other, message) {
     const device = await this.session(token);
     if (!device) return { status: 401, error: 'signed_out', message: 'Sign in again.' };
     if (other === device.account) return { status: 400, error: 'yourself', message: "That's you." };
     // Nothing in a call waits, so calls never see each other half done.
-    return this.calls[name].call(this, device, other) ?? { ok: true };
+    return this.calls[name].call(this, device, other, message) ?? { ok: true };
   }
 
   calls = {
@@ -378,6 +390,13 @@ export class Hub extends DurableObject {
       if (mine) this.sendFriends(account);
       if (theirs) this.sendFriends(other);
       return this.friendsOf(account);
+    },
+
+    /// Passes a message to a friend's launchers, if any is open. Nothing is kept.
+    message({ account }, other, message) {
+      if (this.relation(account, other) !== 'friend') return { status: 404, error: 'not_friends', message: "You aren't friends." };
+      this.send(other, { type: 'message', from: account, message });
+      return { delivered: this.isOnline(other) };
     },
 
     block({ account }, other) {

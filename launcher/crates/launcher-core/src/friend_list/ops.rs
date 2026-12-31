@@ -219,6 +219,15 @@ impl Friends {
         Ok(link)
     }
 
+    /// The link with this code, to send again. `None` once it's used, cancelled or over.
+    pub fn open_link(&self, code: &str) -> Result<Option<String>, FriendsError> {
+        let open = self.book.links.iter().find(|l| l.code == code);
+        match open.filter(|l| now() < l.expires) {
+            Some(link) => Ok(Some(Invitation::from_json(&link.invitation)?.link.link())),
+            None => Ok(None),
+        }
+    }
+
     /// Cancels a friend link: its mailbox and its keys go.
     pub async fn cancel_link(&mut self, code: &str) -> Result<(), FriendsError> {
         let removed = self.modify(|book| {

@@ -9,22 +9,28 @@
 //!   the whole lists after each change, so the lists here are always the service's.
 //! - **An ended session** (after 90 days) signs in again by itself, once; if that fails
 //!   the section says why and offers to try again.
+//! - **Joining each other's servers**: once both launchers are open, they pair by
+//!   themselves ([`launcher_core::account_pairing`]), and the friend is on the friend
+//!   list below too. Ending the friendship takes them off it again, if this put them
+//!   there.
 //! - **Names** are Mojang's, looked up by UUID and kept for a day.
 
 use std::{
-    collections::{BTreeMap, BTreeSet, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     path::{Path, PathBuf},
+    time::{Duration, Instant},
 };
 
-use futures::StreamExt as _;
+use futures::{FutureExt as _, StreamExt as _};
 use gpui::{
     AppContext as _, AsyncApp, Context, Entity, SharedString, Subscription, Task, WeakEntity,
 };
 use launcher_core::{
     Secret,
     account_friends::{self as api, Change, FriendLists, Live, LiveEvent},
+    account_pairing::PairMessage,
     account_service::{self, AccountError, PlayerCertificate},
-    friend_list::now,
+    friend_list::{FriendStatus, now},
     storage,
 };
 use serde::{Deserialize, Serialize};
@@ -40,6 +46,29 @@ const FILE_NAME: &str = "online_friends.json";
 /// How long a name is believed before Mojang is asked again.
 const NAME_FRESH_FOR: u64 = 24 * 60 * 60;
 
+/// How long the launcher with the higher UUID leaves making the link to the other one. It
+/// makes one itself when that didn't happen: the other's computer may be paired already,
+/// with another computer of this person's.
+const OTHER_OFFERS_FIRST: Duration = Duration::from_secs(60);
+/// How often a link is offered to one friend: at most this many times while the launcher
+/// is open, this far apart.
+const MAX_OFFERS: u32 = 3;
+const OFFER_AGAIN_AFTER: Duration = Duration::from_secs(45);
+/// A person's computers this launcher pairs with.
+const MAX_COMPUTERS: usize = 5;
+
+/// One account's pairings on this computer.
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct Pairs {
+    /// Friends' person keys on the friend list, one for each of their computers, and
+    /// whether pairing put it there (it was a friend already otherwise).
+    #[serde(default)]
+    friends: BTreeMap<Uuid, BTreeMap<String, bool>>,
+    /// The codes of the open links made for friends.
+    #[serde(default)]
+    links: BTreeMap<Uuid, String>,
+}
+
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Saved {
     /// The accounts it's turned on for.
@@ -47,6 +76,11 @@ struct Saved {
     on: BTreeSet<Uuid>,
     #[serde(default)]
     names: BTreeMap<Uuid, KnownName>,
+    /// The person key the pairings are of: a new one starts over.
+    #[serde(default)]
+    person: String,
+    #[serde(default)]
+    pairs: BTreeMap<Uuid, Pairs>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -92,6 +126,13 @@ pub struct OnlineFriends {
     names_task: Option<Task<()>>,
     /// Names Mojang had no answer for in this run.
     nameless: HashSet<Uuid>,
+    /// The friend list was looked at, so what's paired is known.
+    pairs_known: bool,
+    /// Links offered in this run: how often, and when last.
+    offers: HashMap<Uuid, (u32, Instant)>,
+    /// When friends whose launcher should offer were first seen unpaired.
+    waiting_since: HashMap<Uuid, Instant>,
+    pair_timer: Option<Task<()>>,
     _accounts: Option<Subscription>,
 }
 
@@ -126,6 +167,10 @@ impl OnlineFriends {
             connection: None,
             names_task: None,
             nameless: HashSet::new(),
+            pairs_known: false,
+            offers: HashMap::new(),
+            waiting_since: HashMap::new(),
+            pair_timer: None,
             _accounts: None,
         }
     }
@@ -167,6 +212,10 @@ impl OnlineFriends {
         self.busy.clear();
         self.removing = None;
         self.turning_off = false;
+        self.pairs_known = false;
+        self.offers.clear();
+        self.waiting_since.clear();
+        self.pair_timer = None;
     }
 
     fn know(&mut self, uuid: Uuid, name: String) {
@@ -419,6 +468,7 @@ impl Servers {
 
     fn set_online_lists(&mut self, lists: FriendLists, cx: &mut Context<Self>) {
         self.online.lists = lists;
+        self.unpair_former_friends(cx);
         self.request_friend_heads(cx);
         self.request_online_names(cx);
         cx.notify();
@@ -429,8 +479,20 @@ impl Servers {
             LiveEvent::Lists(lists) => {
                 self.online.phase = Phase::Live;
                 self.set_online_lists(lists, cx);
+                self.look_at_pairs(cx);
             }
-            LiveEvent::Presence { uuid, online } => self.online.lists.set_online(uuid, online),
+            LiveEvent::Presence { uuid, online } => {
+                self.online.lists.set_online(uuid, online);
+                self.pair_online(cx);
+                // what they share changes with it
+                if self.visible && self.friend_list.opened {
+                    self.start_friend_refresh(cx);
+                }
+            }
+            LiveEvent::Message { from, message } => match PairMessage::parse(&message) {
+                Some(message) => self.pair_message(from, message, cx),
+                None => log::info!("a friend's launcher said something this one doesn't know"),
+            },
             LiveEvent::Lost(why) => {
                 log::info!("the friends connection was lost: {why}");
                 self.online.phase = Phase::Reconnecting;
@@ -478,6 +540,257 @@ impl Servers {
         }));
     }
 
+    // -----------------------------------------------------------------------
+    // Pairing (launcher_core::account_pairing)
+
+    /// Looks at the friend list once a connection, making nothing, then pairs.
+    fn look_at_pairs(&mut self, cx: &mut Context<Self>) {
+        if self.online.pairs_known {
+            return self.pair_online(cx);
+        }
+        let account = self.online.account;
+        let looking = self.friend_peek(cx);
+        cx.spawn(async move |this, cx| {
+            let looked = looking.await;
+            this.update(cx, |this, cx| {
+                if this.online.account != account {
+                    return;
+                }
+                match looked {
+                    Ok(snapshot) => {
+                        let person = snapshot.map(|s| s.key).unwrap_or_default();
+                        this.online.pairs_are_of(&person);
+                        this.online.pairs_known = true;
+                        this.pair_online(cx);
+                    }
+                    Err(err) => log::warn!("not pairing with friends: {err}"),
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Whether this computer still has to pair with `friend`. One taken off the friend
+    /// list by hand stays off it.
+    fn unpaired(&self, friend: &Uuid) -> bool {
+        let keys = self.online.pairs().and_then(|p| p.friends.get(friend));
+        keys.is_none_or(|keys| {
+            keys.keys().all(|key| {
+                self.friend_list
+                    .friend(key)
+                    .is_some_and(|f| f.status == FriendStatus::Pending)
+            })
+        })
+    }
+
+    /// Offers a link to each friend online that this computer isn't paired with.
+    fn pair_online(&mut self, cx: &mut Context<Self>) {
+        let Some(account) = self.online.account.filter(|_| self.online.pairs_known) else {
+            return;
+        };
+        let now = Instant::now();
+        let mut offer = Vec::new();
+        let mut later = false;
+        for friend in self.online.lists.friends.iter().filter(|f| f.online) {
+            let uuid = friend.uuid;
+            if !self.unpaired(&uuid) {
+                continue;
+            }
+            let since = *self.online.waiting_since.entry(uuid).or_insert(now);
+            let theirs_first = account > uuid && now - since < OTHER_OFFERS_FIRST;
+            let (count, last) = match self.online.offers.get(&uuid) {
+                Some((count, last)) => (*count, Some(*last)),
+                None => (0, None),
+            };
+            if count >= MAX_OFFERS {
+                continue;
+            }
+            later = true;
+            if !theirs_first && last.is_none_or(|last| now - last >= OFFER_AGAIN_AFTER) {
+                offer.push(uuid);
+            }
+        }
+        for friend in offer {
+            self.offer_pairing(friend, cx);
+        }
+        self.online.pair_timer = later.then(|| {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(OFFER_AGAIN_AFTER).await;
+                this.update(cx, |this, cx| this.pair_online(cx)).ok();
+            })
+        });
+    }
+
+    fn offer_pairing(&mut self, friend: Uuid, cx: &mut Context<Self>) {
+        let offers = self.online.offers.entry(friend);
+        let offered = offers.or_insert((0, Instant::now()));
+        *offered = (offered.0 + 1, Instant::now());
+        let code = self
+            .online
+            .pairs()
+            .and_then(|p| p.links.get(&friend).cloned());
+        let players = self.my_players(cx);
+        let making = self.friend_op(
+            cx,
+            true,
+            Box::new(move |friends| {
+                async move {
+                    friends.set_players(players)?;
+                    friends.pairing_link(code.as_deref()).await
+                }
+                .boxed()
+            }),
+        );
+        self.after_pairing_step(friend, making, cx, move |this, (code, link), _| {
+            this.online.pairs_mut()?.links.insert(friend, code);
+            Some(PairMessage::Link(link))
+        });
+    }
+
+    /// A friend's launcher takes a step of the pairing.
+    fn pair_message(&mut self, from: Uuid, message: PairMessage, cx: &mut Context<Self>) {
+        // the service only passes on friends' messages; a friend just removed is no one
+        if !self.online.lists.friends.iter().any(|f| f.uuid == from) || self.preview {
+            return;
+        }
+        match message {
+            PairMessage::Link(link) => {
+                let keys = self.online.pairs().and_then(|p| p.friends.get(&from));
+                if keys.is_some_and(|keys| keys.len() >= MAX_COMPUTERS) {
+                    return;
+                }
+                let players = self.my_players(cx);
+                let answering = self.friend_op(
+                    cx,
+                    true,
+                    Box::new(move |friends| {
+                        async move {
+                            friends.set_players(players)?;
+                            let answered = friends.answer_pairing(&link).await?;
+                            Ok((answered, friends.me().to_hex()))
+                        }
+                        .boxed()
+                    }),
+                );
+                self.after_pairing_step(from, answering, cx, move |this, (answered, me), _| {
+                    this.online.paired(from, answered.friend, answered.new)?;
+                    Some(PairMessage::Answered(me))
+                });
+            }
+            PairMessage::Answered(key) => {
+                let code = self
+                    .online
+                    .pairs()
+                    .and_then(|p| p.links.get(&from).cloned());
+                let accepted = key.clone();
+                let confirming = self.friend_op(
+                    cx,
+                    false,
+                    Box::new(move |friends| {
+                        async move {
+                            let new = friends.confirm_pairing(code.as_deref(), &accepted).await?;
+                            Ok((new, friends.me().to_hex()))
+                        }
+                        .boxed()
+                    }),
+                );
+                self.after_pairing_step(from, confirming, cx, move |this, (new, me), _| {
+                    this.online.paired(from, key, new)?;
+                    if new {
+                        // used up
+                        this.online.pairs_mut()?.links.remove(&from);
+                    }
+                    Some(PairMessage::Confirmed(me))
+                });
+            }
+            // their first state is there now: it makes them a friend here too
+            PairMessage::Confirmed(_) => self.friend_refresh(cx).detach(),
+        }
+    }
+
+    /// Waits for a step, notes what it did (`then`), and tells the friend's launcher.
+    /// After a step that failed, the link is offered again with the next try.
+    fn after_pairing_step<T: 'static>(
+        &mut self,
+        friend: Uuid,
+        step: Task<Result<T, String>>,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, T, &mut Context<Self>) -> Option<PairMessage> + 'static,
+    ) {
+        let account = self.online.account;
+        let http = self.accounts.read(cx).http();
+        cx.spawn(async move |this, cx| {
+            let result = step.await;
+            let say = this.update(cx, |this, cx| {
+                if this.online.account != account {
+                    return None;
+                }
+                let done = match result {
+                    Ok(done) => done,
+                    Err(err) => {
+                        log::warn!("pairing with a friend: {err}");
+                        if let Some(pairs) = this.online.pairs_mut() {
+                            pairs.links.remove(&friend);
+                        }
+                        this.online.save();
+                        return None;
+                    }
+                };
+                let person = this.friend_list.snapshot.key.clone();
+                this.online.pairs_are_of(&person);
+                let message = then(this, done, cx)?;
+                this.online.save();
+                cx.notify();
+                Some((message, this.online.token.clone()?))
+            });
+            let Ok(Some((message, token))) = say else {
+                return;
+            };
+            let told = cx
+                .background_spawn(async move {
+                    api::tell(&*http, &service(), &token, friend, &message.to_text()).await
+                })
+                .await;
+            if let Err(err) = told {
+                log::warn!("telling a friend's launcher to pair: {err}");
+            }
+        })
+        .detach();
+    }
+
+    /// Takes the people who aren't friends any more off the friend list, if pairing put
+    /// them there.
+    fn unpair_former_friends(&mut self, cx: &mut Context<Self>) {
+        let friends: HashSet<Uuid> = self.online.lists.friends.iter().map(|f| f.uuid).collect();
+        let Some(pairs) = self.online.pairs_mut() else {
+            return;
+        };
+        let (kept, former): (BTreeMap<_, _>, BTreeMap<_, _>) = std::mem::take(&mut pairs.friends)
+            .into_iter()
+            .partition(|(uuid, _)| friends.contains(uuid));
+        pairs.friends = kept;
+        let codes: Vec<String> = pairs
+            .links
+            .iter()
+            .filter(|(uuid, _)| !friends.contains(uuid))
+            .map(|(_, code)| code.clone())
+            .collect();
+        pairs.links.retain(|uuid, _| friends.contains(uuid));
+        if former.is_empty() && codes.is_empty() {
+            return;
+        }
+        self.online.save();
+        for code in codes {
+            self.friend_cancel_link(code, cx).detach();
+        }
+        for (key, made) in former.into_values().flatten() {
+            if made {
+                self.friend_remove(key, cx).detach();
+            }
+        }
+    }
+
     /// Made-up friends, for the offscreen screenshots: one of each kind.
     pub fn preview_online(&mut self, players: [(&str, u8); 5], turning_off: bool) {
         use launcher_core::account_friends::{FriendRequest, OnlineFriend};
@@ -508,6 +821,41 @@ impl Servers {
 }
 
 impl OnlineFriends {
+    fn pairs(&self) -> Option<&Pairs> {
+        self.saved.pairs.get(&self.account?)
+    }
+
+    fn pairs_mut(&mut self) -> Option<&mut Pairs> {
+        Some(self.saved.pairs.entry(self.account?).or_default())
+    }
+
+    /// Notes that one of `friend`'s computers is on the friend list. One known before
+    /// keeps who put it there.
+    fn paired(&mut self, friend: Uuid, key: String, new: bool) -> Option<()> {
+        let keys = self.pairs_mut()?.friends.entry(friend).or_default();
+        let made = keys.entry(key).or_insert(new);
+        *made |= new;
+        Some(())
+    }
+
+    /// The pairings are of this person key; those of a retired one are void.
+    fn pairs_are_of(&mut self, person: &str) {
+        if self.saved.person != person {
+            // the first key made is no change
+            if !self.saved.person.is_empty() {
+                self.saved.pairs.clear();
+            }
+            self.saved.person = person.to_string();
+            self.save();
+        }
+    }
+
+    /// Whether a friend link was made for pairing, so it isn't shown as one to send.
+    pub fn is_pairing_link(&self, code: &str) -> bool {
+        let pairs = self.saved.pairs.values();
+        pairs.flat_map(|p| p.links.values()).any(|c| c == code)
+    }
+
     /// The next player whose name to look up. Each is asked once a run.
     fn next_nameless(&self) -> Option<Uuid> {
         let now = now();

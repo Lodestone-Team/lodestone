@@ -301,3 +301,23 @@ test('deleting an account also takes back what a blocked player asked', async ()
   await ana.call('DELETE', 'account');
   assert.deepEqual((await ben.call('GET', 'friends')).sent, []);
 });
+
+test("a message reaches a friend's open launchers, and nobody else's", async () => {
+  const [ana, ben] = await friends();
+  const eve = await join();
+  const tell = (from, to, body) =>
+    fetch(`${s.base}/v3/friends/${to.uuid}/message`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${from.token}`, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  assert.deepEqual(await (await tell(ana, ben, { message: 'hi' })).json(), { delivered: false });
+  const b = ben.live();
+  await b.nextJson();
+  assert.equal((await tell(eve, ben, { message: 'hi' })).status, 404);
+  for (const message of ['', 5, undefined, 'x'.repeat(1001)]) assert.equal((await tell(ana, ben, { message })).status, 400);
+  assert.deepEqual(await (await tell(ana, ben, { message: 'hello' })).json(), { delivered: true });
+  // the first message heard: the undelivered one wasn't kept
+  assert.deepEqual(await b.nextJson(), { type: 'message', from: ana.uuid, message: 'hello' });
+  b.close();
+});
