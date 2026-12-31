@@ -11,7 +11,7 @@
 //!   the section says why and offers to try again.
 //! - **Joining each other's servers**: once both launchers are open, they pair by
 //!   themselves ([`launcher_core::account_pairing`]), and the friend is on the friend
-//!   list below too. Ending the friendship takes them off it again, if this put them
+//!   list too: the page shows them as one ([`Servers::people`]). Ending the friendship takes them off it again, if this put them
 //!   there.
 //! - **Names** are Mojang's, looked up by UUID and kept for a day.
 
@@ -30,7 +30,7 @@ use launcher_core::{
     account_friends::{self as api, Change, FriendLists, Live, LiveEvent},
     account_pairing::PairMessage,
     account_service::{self, AccountError, PlayerCertificate},
-    friend_list::{FriendStatus, StatePlayer, now},
+    friend_list::{Friend, FriendStatus, StatePlayer, now},
     storage,
 };
 use serde::{Deserialize, Serialize};
@@ -116,8 +116,6 @@ pub struct OnlineFriends {
     pub error: Option<SharedString>,
     /// Players something is being changed about.
     pub busy: HashSet<Uuid>,
-    /// The friend whose Remove was clicked once.
-    pub removing: Option<Uuid>,
     /// Turn off was clicked: ask what to do with the friends.
     pub turning_off: bool,
     token: Option<Secret>,
@@ -161,7 +159,6 @@ impl OnlineFriends {
             adding: false,
             error: None,
             busy: HashSet::new(),
-            removing: None,
             turning_off: false,
             token: None,
             connection: None,
@@ -210,7 +207,6 @@ impl OnlineFriends {
         self.adding = false;
         self.error = None;
         self.busy.clear();
-        self.removing = None;
         self.turning_off = false;
         self.pairs_known = false;
         self.offers.clear();
@@ -361,9 +357,18 @@ impl Servers {
         cx.notify();
     }
 
-    /// "Send request" to the player named in the field.
+    /// "Add" beside the field: asks the player named in it, or opens the friend link
+    /// pasted into it.
     pub fn add_online_friend(&mut self, cx: &mut Context<Self>) {
         let name = self.online.input.read(cx).text().trim().to_string();
+        // no player's name has a slash
+        if name.contains('/') {
+            self.online.error = None;
+            self.online
+                .input
+                .update(cx, |input, cx| input.set_text("", cx));
+            return self.open_add_friend(Some(name), cx);
+        }
         let Some(token) = self.online.token.clone() else {
             return;
         };
@@ -415,16 +420,38 @@ impl Servers {
         .detach();
     }
 
-    /// Accept, Decline, Remove, Block and the like.
+    /// Accept, Decline, Block and the like, from the page: what goes wrong shows there.
     pub fn change_online_friend(&mut self, change: Change, player: Uuid, cx: &mut Context<Self>) {
-        self.online.removing = None;
+        self.online.error = None;
+        let account = self.online.account;
+        let changing = self.change_online(change, player, cx);
+        cx.spawn(async move |this, cx| {
+            if let Err(error) = changing.await {
+                this.update(cx, |this, cx| {
+                    if this.online.account == account {
+                        this.online.error = Some(error);
+                        cx.notify();
+                    }
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    /// Makes `change` about a player at the service.
+    pub(super) fn change_online(
+        &mut self,
+        change: Change,
+        player: Uuid,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<(), SharedString>> {
         let Some(token) = self.online.token.clone() else {
-            return;
+            return Task::ready(Err(t(M::Reconnecting).into()));
         };
         if self.preview || !self.online.busy.insert(player) {
-            return;
+            return Task::ready(Ok(()));
         }
-        self.online.error = None;
         cx.notify();
         let http = self.accounts.read(cx).http();
         let account = self.online.account;
@@ -435,35 +462,31 @@ impl Servers {
             let result = changing.await;
             this.update(cx, |this, cx| {
                 if this.online.account != account {
-                    return;
+                    return Ok(());
                 }
                 this.online.busy.remove(&player);
+                cx.notify();
                 match result {
-                    Ok(lists) => this.online_lists_after_change(lists, cx),
+                    Ok(lists) => {
+                        this.online_lists_after_change(lists, cx);
+                        Ok(())
+                    }
                     Err(err) => {
                         let invited = this.friends_to_invite();
                         let invited = invited.iter().find(|(_, p)| p.uuid == *player.as_bytes());
-                        this.online.error = Some(match (&err, invited) {
+                        Err(match (&err, invited) {
                             (AccountError::Refused { code, .. }, Some((name, _)))
                                 if code == "no_account" =>
                             {
                                 tr!(M::InviteNoAccount, name = name).into()
                             }
                             _ => message(&err, &this.online.shown_name(&player)),
-                        });
+                        })
                     }
                 }
-                cx.notify();
             })
-            .ok();
+            .unwrap_or(Ok(()))
         })
-        .detach();
-    }
-
-    /// The first click on Remove, or Cancel after it.
-    pub fn ask_remove_online(&mut self, player: Option<Uuid>, cx: &mut Context<Self>) {
-        self.online.removing = player;
-        cx.notify();
     }
 
     /// The lists a change answered with. While connected the connection brings them too,
@@ -866,8 +889,9 @@ impl Servers {
         }
     }
 
-    /// Made-up friends, for the offscreen screenshots: one of each kind.
-    pub fn preview_online(&mut self, players: [(&str, u8); 5], turning_off: bool) {
+    /// Made-up friends, for the offscreen screenshots: one of each kind. The one online
+    /// has the friend list's `paired` as their computer.
+    pub fn preview_online(&mut self, players: [(&str, u8); 5], paired: &str, turning_off: bool) {
         use launcher_core::account_friends::{FriendRequest, OnlineFriend};
         let [asking, online, offline, asked, blocked] = players.map(|(name, byte)| {
             let uuid = Uuid::from_bytes([byte; 16]);
@@ -875,6 +899,7 @@ impl Servers {
             uuid
         });
         self.online.account = Some(Uuid::nil());
+        self.online.paired(online, paired.to_string(), true);
         self.online.phase = Phase::Live;
         self.online.turning_off = turning_off;
         self.online.lists = FriendLists {
@@ -892,6 +917,76 @@ impl Servers {
             sent: vec![FriendRequest { uuid: asked }],
             blocked: vec![blocked],
         };
+    }
+
+    /// Someone signed in with Microsoft, who hasn't turned friends by name on.
+    #[cfg(feature = "screenshot")]
+    pub fn preview_microsoft(&mut self) {
+        self.online.account = Some(Uuid::nil());
+    }
+}
+
+/// Whether a friend by link says this is their Minecraft account.
+fn plays_as(friend: &Friend, player: &Uuid) -> bool {
+    friend
+        .minecraft()
+        .is_some_and(|p| p.uuid == *player.as_bytes())
+}
+
+/// Someone on the Friends page: an account friend with their computers on the friend
+/// list, or a friend by link alone.
+pub(super) struct Person<'a> {
+    pub player: Option<Uuid>,
+    /// Their launcher is open.
+    pub online: bool,
+    pub friends: Vec<&'a Friend>,
+    pub name: SharedString,
+}
+
+impl Person<'_> {
+    pub fn keys(&self) -> Vec<String> {
+        self.friends.iter().map(|f| f.key.clone()).collect()
+    }
+}
+
+impl Servers {
+    /// Everyone on the Friends page, each once: those online or sharing first, then by
+    /// name.
+    pub(super) fn people(&self) -> Vec<Person<'_>> {
+        let mut left = self.friend_list.sorted();
+        let mut people = Vec::new();
+        for friend in &self.online.lists.friends {
+            let (theirs, others): (Vec<_>, Vec<_>) = left
+                .into_iter()
+                .partition(|f| self.online.is_computer_of(&friend.uuid, f));
+            left = others;
+            let nickname = theirs.iter().find_map(|f| f.nickname.clone());
+            let name = match (nickname, self.online.name(&friend.uuid), theirs.first()) {
+                (Some(nickname), ..) => nickname.into(),
+                (None, None, Some(theirs)) => theirs.display_name().to_string().into(),
+                _ => self.online.shown_name(&friend.uuid),
+            };
+            people.push(Person {
+                player: Some(friend.uuid),
+                online: friend.online && self.online.phase == Phase::Live,
+                friends: theirs,
+                name,
+            });
+        }
+        people.extend(left.into_iter().map(|friend| Person {
+            player: None,
+            online: false,
+            name: friend.display_name().to_string().into(),
+            friends: vec![friend],
+        }));
+        people.sort_by_cached_key(|person| {
+            let sharing = person
+                .friends
+                .iter()
+                .any(|f| self.friend_list.online(f) == Some(true));
+            (!(person.online || sharing), person.name.to_lowercase())
+        });
+        people
     }
 }
 
@@ -941,19 +1036,14 @@ impl OnlineFriends {
         })
     }
 
-    /// The friends as the list shows them: online first, then by name.
-    pub fn sorted_friends(&self) -> Vec<&launcher_core::account_friends::OnlineFriend> {
-        let mut friends: Vec<_> = self.lists.friends.iter().collect();
-        friends.sort_by_key(|f| {
-            (
-                !f.online,
-                self.name(&f.uuid)
-                    .map(str::to_lowercase)
-                    .unwrap_or_default(),
-                f.uuid,
-            )
-        });
-        friends
+    /// Whether an entry of the friend list is one of this account friend's computers.
+    /// One that was there before pairing counts only if it says it plays as them too: an
+    /// account friend can name any key, someone else's as well.
+    fn is_computer_of(&self, player: &Uuid, friend: &Friend) -> bool {
+        let pairs = self.pairs().and_then(|pairs| pairs.friends.get(player));
+        pairs
+            .and_then(|keys| keys.get(&friend.key))
+            .is_some_and(|made| *made || plays_as(friend, player))
     }
 }
 
@@ -1041,6 +1131,22 @@ async fn stay_online(
 
 #[cfg(test)]
 mod tests {
+    /// An account friend can name anyone's key as their computer's, so an entry that was
+    /// there before is theirs only if it says so too.
+    #[test]
+    fn a_friend_by_link_is_not_taken_over() {
+        let (them, other) = (Uuid::from_bytes([1; 16]), Uuid::from_bytes([2; 16]));
+        let mut friend = Friend::default();
+        assert!(!plays_as(&friend, &them));
+        friend.player = Some(StatePlayer {
+            name: "Them".into(),
+            uuid: *them.as_bytes(),
+            offline: false,
+        });
+        assert!(plays_as(&friend, &them));
+        assert!(!plays_as(&friend, &other));
+    }
+
     use super::*;
 
     #[test]
@@ -1188,6 +1294,20 @@ mod two_launchers {
             both.iter().all(|l| listed(l, cx) == [FriendStatus::Active])
         });
 
+        // the page shows each once, with their computer
+        let shown = |l: &Launcher, cx: &mut gpui::TestAppContext| -> Vec<(bool, usize)> {
+            l.servers.read_with(cx, |this, _| {
+                let people = this.people();
+                people
+                    .iter()
+                    .map(|p| (p.player.is_some(), p.friends.len()))
+                    .collect()
+            })
+        };
+        for l in both {
+            assert_eq!(shown(l, cx), [(true, 1)]);
+        }
+
         // what Lodestone Host shows them by
         let account = |l: &Launcher, cx: &mut gpui::TestAppContext| {
             l.servers.read_with(cx, |this, _| {
@@ -1291,6 +1411,7 @@ mod two_launchers {
         });
         for l in both {
             assert_eq!(listed(l, cx), [FriendStatus::Active]);
+            assert_eq!(shown(l, cx), [(true, 1)]);
             assert_eq!(account(l, cx), None);
             l.servers
                 .read_with(cx, |this, _| assert!(this.friends_to_invite().is_empty()));
@@ -1304,6 +1425,31 @@ mod two_launchers {
         });
         for l in both {
             assert_eq!(listed(l, cx), [FriendStatus::Active]);
+            assert_eq!(shown(l, cx), [(false, 1)]);
         }
+
+        // "Remove friend" on one who's a friend both ways ends both
+        ana.servers.update(cx, |this, cx| {
+            this.change_online_friend(Change::Request, ben.uuid, cx)
+        });
+        wait_for("Ben sees the third request", cx, |cx| {
+            !online(&ben, cx).1.received.is_empty()
+        });
+        ben.servers.update(cx, |this, cx| {
+            this.change_online_friend(Change::Accept, ana.uuid, cx)
+        });
+        wait_for("Ana's friend is one person again", cx, |cx| {
+            shown(&ana, cx) == [(true, 1)]
+        });
+        ana.servers.update(cx, |this, cx| {
+            let people = this.people();
+            let (name, player, keys) = (people[0].name.clone(), people[0].player, people[0].keys());
+            drop(people);
+            this.open_friend_remove(name, player, keys, cx);
+            this.confirm_friend_remove(cx);
+        });
+        wait_for("Ana's page is empty", cx, |cx| {
+            shown(&ana, cx).is_empty() && online(&ana, cx).1.friends.is_empty()
+        });
     }
 }

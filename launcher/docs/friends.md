@@ -46,14 +46,15 @@ in this document (`services/connect/README.md`, "Protocol (v3)" and "Privacy").
   change and friend coming online as it happens (`account_friends.rs`).
 - **Joining servers still works as below.** When two account friends' launchers are both
   open, they make and answer a friend link by themselves, through the service
-  (`account_pairing.rs`), so the friend is on the friend list too. Addresses stay sealed
+  (`account_pairing.rs`), so the friend is on the friend list too; the page shows them as one person
+  (`Servers::people`). Addresses stay sealed
   from the service. It could only learn a pair secret by lying during that exchange, which
-  comparing safety codes shows: these friends start as **Not verified** like any other.
-- Each computer pairs apart, so a friend with two computers is on the list twice.
+  comparing safety codes shows: these friends start unverified like any other.
+- Each computer pairs apart, so a friend with two computers has two entries on the list,
+  and one row on the page.
 - **Ending the friendship** takes the friend off the friend list, unless a friend link had
   put them there.
-- **Friends from before** (by link) are offered in the section, each with **Send request**,
-  when their launcher says which Minecraft account they play as. Nothing is sent by
+- **Friends from before** (by link) have **Send request to …** in their menu, when their launcher says which Minecraft account they play as. Nothing is sent by
   itself: nobody checked that claim. Once they accept, both launchers see that they're
   paired already, so nothing is made twice, and the friendship by link outlives this one.
 - **Lodestone Host** needs no account: it shares with whoever is on the friend list, so
@@ -73,16 +74,15 @@ A proposal; nothing is removed yet. Pairing by itself is built on the older syst
 | Pairing mailboxes (`/v2/pairs`) | Stays | Launchers that pair by themselves use them, as friend links do |
 | Slots and meetings (rest of `/v2`) | Stays | How every friend finds and reaches a core, addresses sealed |
 | The friend list, safety codes, the core's list | Stays | Hold the pair secrets that joining needs |
-| Friend links by hand (`/f/`, "Add friend") | Stays, could be shown less | The only way for offline accounts, and for a friend who hasn't turned this on |
+| Friend links by hand (`/f/`, "Friend link") | Stays, behind a smaller button | The only way for offline accounts, and for a friend who hasn't turned this on |
 | Checking friends' slots every 5 minutes | Could go for account friends | Their launcher could say "look again" over the live connection |
 
 In order, each when the one before has been out for a while:
 
-1. Release this, with links as they are.
-2. For people who turned it on, put "Add friend" by link behind a smaller button.
-3. Replace the 5-minute check for account friends whose launchers are both new enough. It
+1. Release this.
+2. Replace the 5-minute check for account friends whose launchers are both new enough. It
    saves the most requests, and older launchers keep checking.
-4. Look at `/v2` again only if joining itself is ever moved to accounts. That would give
+3. Look at `/v2` again only if joining itself is ever moved to accounts. That would give
    the service either addresses or the job of passing on sealed ones, and would still
    leave offline accounts without friends.
 
@@ -114,7 +114,7 @@ own lookups and nothing about the friendship's other cores.
    The link is `https://connect.lodestone.cc/f/<c>#<h>.<s>`, where `h` is the first 16
    bytes of SHA-256(Ana's key). The part after `#` never reaches the service in a request.
    It expires after 24 hours.
-2. **Ben opens it**, by pasting it into the launcher (Friends › Add friend) or through
+2. **Ben opens it**, by pasting it into the launcher (Friends, in the add field) or through
    the page's "Open in Lodestone Launcher". His launcher fetches the card, proving it has
    the link with `HKDF(s, "pair-access", c)`. It checks the card's key against `h`, the
    signature, the code and the expiry, then shows Ana's name and safety code. If Ben
@@ -128,8 +128,8 @@ own lookups and nothing about the friendship's other cores.
    the signature and shows Ben's name and safety code. If Ana accepts, it computes the
    same pair secret, deletes `eA` and the mailbox, and writes her first **state** to her
    slot for Ben. That state is her signed confirmation.
-4. Both launchers mark the friend **Not verified** until their people compare safety
-   codes, by voice or in person, and tick "Codes match". That comparison is the only
+4. The friend is unverified in both launchers until their people compare safety codes
+   (**Compare codes** in the friend's menu), by voice or in person, and tick "Codes match". That comparison is the only
    check against someone who saw the link first, including whoever served the link page.
 
 Once `eA` and `eB` are deleted, the link secret and everything the service stored no
@@ -410,7 +410,7 @@ new fingerprint in its next state.
 
 ## LAN worlds
 
-With **Share LAN worlds with friends** on (a switch under "You" on the Friends page; off
+With **Share LAN worlds with friends** on (a switch in the Friends page's settings; off
 by default, setting `share_lan_worlds`), the worlds the person opens to LAN show on their
 friends' Friends pages while they're open, and friends join them as they join a friend's
 server: a tunnel, a Magic localhost address, and the matching instance.

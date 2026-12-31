@@ -49,10 +49,12 @@ use futures::{
     lock::Mutex,
 };
 use gpui::{
-    App, AppContext as _, AsyncApp, Context, Entity, FocusHandle, RenderImage, SharedString, Task,
+    App, AppContext as _, AsyncApp, Context, Entity, FocusHandle, RenderImage, ScrollHandle,
+    SharedString, Task,
 };
 use launcher_core::{
     SecretStore,
+    account_friends::Change,
     accounts::AccountKind,
     cores::{
         connect::{GamePort, JoinError, Progress, SharedServer, Tunnel},
@@ -69,6 +71,8 @@ use launcher_core::{
 };
 
 pub use launcher_core::friend_list::{hex, service, unhex32};
+
+use uuid::Uuid;
 
 use super::{
     Notice, Servers,
@@ -234,15 +238,22 @@ pub enum FriendDialog {
         saving: bool,
     },
     Add(Box<AddFriend>),
+    /// The page's gear: this person's name and safety code, what they share, and who
+    /// they blocked.
+    Settings,
     Verify {
         key: String,
     },
+    /// Someone's entries on the friend list: one for each of their computers.
     Rename {
-        key: String,
+        keys: Vec<String>,
         input: Entity<TextInput>,
     },
     Remove {
-        key: String,
+        name: SharedString,
+        /// Their Minecraft account, when they're a friend by it.
+        player: Option<Uuid>,
+        keys: Vec<String>,
         removing: bool,
         error: Option<SharedString>,
     },
@@ -288,6 +299,10 @@ pub struct FriendList {
     pub problems: Vec<(Option<String>, String)>,
     /// Friends whose servers are shown.
     pub expanded: HashSet<String>,
+    /// The row whose menu is open, by its id.
+    pub menu: Option<SharedString>,
+    /// How far down the settings dialog is.
+    pub settings_scroll: ScrollHandle,
     pub servers: HashMap<(String, String), CoreServers>,
     /// When each core's servers were last listed, for asking again
     /// ([`super::friends::recheck_after`]).
@@ -320,6 +335,8 @@ impl FriendList {
             refreshed_at: None,
             problems: Vec::new(),
             expanded: HashSet::new(),
+            menu: None,
+            settings_scroll: ScrollHandle::new(),
             servers: HashMap::new(),
             servers_at: HashMap::new(),
             checking: HashSet::new(),
@@ -376,7 +393,7 @@ impl FriendList {
     }
 
     /// The friend's cores to ask for their servers: those not known to be offline.
-    fn cores_to_load(&self, key: &str) -> Vec<String> {
+    pub(super) fn cores_to_load(&self, key: &str) -> Vec<String> {
         let Some(friend) = self.friend(key) else {
             return Vec::new();
         };
@@ -1499,10 +1516,15 @@ impl Servers {
     }
 
     /// Shows or hides a friend's servers, asking their cores when shown.
-    pub fn toggle_friend(&mut self, key: &str, cx: &mut Context<Self>) {
-        if !self.friend_list.expanded.remove(key) {
-            self.friend_list.expanded.insert(key.to_string());
-            self.load_friend_servers(key, cx);
+    pub fn toggle_friend(&mut self, keys: &[String], cx: &mut Context<Self>) {
+        let open = keys.iter().any(|k| self.friend_list.expanded.contains(k));
+        for key in keys {
+            if open {
+                self.friend_list.expanded.remove(key);
+            } else {
+                self.friend_list.expanded.insert(key.clone());
+                self.load_friend_servers(key, cx);
+            }
         }
         cx.notify();
     }
@@ -1891,10 +1913,10 @@ impl Servers {
         cx.notify();
     }
 
-    pub fn open_friend_rename(&mut self, key: &str, cx: &mut Context<Self>) {
+    pub fn open_friend_rename(&mut self, keys: Vec<String>, cx: &mut Context<Self>) {
         let nickname = self
             .friend_list
-            .friend(key)
+            .friend(keys.first().map(String::as_str).unwrap_or_default())
             .and_then(|f| f.nickname.clone())
             .unwrap_or_default();
         let input = cx.new(|cx| {
@@ -1903,40 +1925,57 @@ impl Servers {
                 .with_automation_id("friend-nickname-input")
                 .with_text(nickname)
         });
-        self.friend_dialog(
-            FriendDialog::Rename {
-                key: key.to_string(),
-                input,
-            },
-            cx,
-        );
+        self.friend_dialog(FriendDialog::Rename { keys, input }, cx);
     }
 
     /// Save (or "Use their name", with `clear`) in the rename dialog.
     pub fn save_friend_nickname(&mut self, clear: bool, cx: &mut Context<Self>) {
-        let Some(FriendDialog::Rename { key, input }) =
+        let Some(FriendDialog::Rename { keys, input }) =
             self.friend_list.dialog.current().map(|p| &p.dialog)
         else {
             return;
         };
-        let key = key.clone();
+        let keys = keys.clone();
         let text = input.read(cx).text().trim().to_string();
         let nickname = (!clear && !text.is_empty()).then_some(text);
-        let task = self.friend_set_nickname(key, nickname, cx);
-        self.friend_change(task, cx);
+        for key in keys {
+            let task = self.friend_set_nickname(key, nickname.clone(), cx);
+            self.friend_change(task, cx);
+        }
         self.close_friend_dialog(cx);
     }
 
-    pub fn toggle_friend_hidden(&mut self, key: &str, cx: &mut Context<Self>) {
-        let hidden = self.friend_list.friend(key).is_some_and(|f| f.hidden);
-        let task = self.friend_set_hidden(key.to_string(), !hidden, cx);
-        self.friend_change(task, cx);
+    pub fn hide_from_friend(&mut self, keys: &[String], hidden: bool, cx: &mut Context<Self>) {
+        for key in keys {
+            let task = self.friend_set_hidden(key.clone(), hidden, cx);
+            self.friend_change(task, cx);
+        }
     }
 
-    pub fn open_friend_remove(&mut self, key: &str, cx: &mut Context<Self>) {
+    /// Opens or closes a row's menu.
+    pub fn toggle_friend_menu(&mut self, row: Option<SharedString>, cx: &mut Context<Self>) {
+        let menu = &mut self.friend_list.menu;
+        *menu = row.filter(|row| menu.as_ref() != Some(row));
+        cx.notify();
+    }
+
+    pub fn open_friend_settings(&mut self, cx: &mut Context<Self>) {
+        self.online.turning_off = false;
+        self.friend_dialog(FriendDialog::Settings, cx);
+    }
+
+    pub fn open_friend_remove(
+        &mut self,
+        name: SharedString,
+        player: Option<Uuid>,
+        keys: Vec<String>,
+        cx: &mut Context<Self>,
+    ) {
         self.friend_dialog(
             FriendDialog::Remove {
-                key: key.to_string(),
+                name,
+                player,
+                keys,
                 removing: false,
                 error: None,
             },
@@ -1947,9 +1986,11 @@ impl Servers {
     /// "Remove friend" in the confirmation.
     pub fn confirm_friend_remove(&mut self, cx: &mut Context<Self>) {
         let Some(FriendDialog::Remove {
-            key,
+            player,
+            keys,
             removing,
             error,
+            ..
         }) = self.friend_list.dialog.current_mut().map(|p| &mut p.dialog)
         else {
             return;
@@ -1959,10 +2000,28 @@ impl Servers {
         }
         *removing = true;
         *error = None;
-        let key = key.clone();
-        let task = self.friend_remove(key, cx);
+        let (player, keys) = (*player, keys.clone());
+        // the friendship by account first: while it lasts, the launchers would pair again
+        let account = player.map(|player| self.change_online(Change::Remove, player, cx));
         cx.spawn(async move |this, cx| {
-            let result = task.await;
+            let mut result = match account {
+                Some(account) => account.await.map_err(|err| err.to_string()),
+                None => Ok(()),
+            };
+            for key in keys {
+                // the ones pairing made go by themselves
+                let task = this.update(cx, |this, cx| {
+                    this.friend_list
+                        .friend(&key)
+                        .is_some()
+                        .then(|| this.friend_remove(key, cx))
+                });
+                if result.is_ok()
+                    && let Ok(Some(task)) = task
+                {
+                    result = task.await;
+                }
+            }
             this.update(cx, |this, cx| match result {
                 Ok(()) => this.close_friend_dialog(cx),
                 Err(err) => {
@@ -2187,10 +2246,12 @@ impl Servers {
             "remove" => {
                 if let Some(friend) = self.friend_list.snapshot.book.friends.first() {
                     let key = friend.key.clone();
-                    self.open_friend_remove(&key, cx);
+                    let name = friend.display_name().to_string().into();
+                    self.open_friend_remove(name, None, vec![key], cx);
                 }
             }
             "name" => self.open_friend_name(cx),
+            "settings" => self.open_friend_settings(cx),
             "retire" => self.open_friend_retire(cx),
             _ => {}
         }
@@ -2200,7 +2261,14 @@ impl Servers {
     pub fn preview_friend_dialog_for(&mut self, which: &str, key: &str, cx: &mut Context<Self>) {
         match which {
             "verify" => self.open_friend_verify(key, cx),
-            "remove" => self.open_friend_remove(key, cx),
+            "remove" => {
+                let name = self
+                    .friend_list
+                    .friend(key)
+                    .map(|f| f.display_name().to_string())
+                    .unwrap_or_default();
+                self.open_friend_remove(name.into(), None, vec![key.to_string()], cx)
+            }
             _ => {}
         }
     }

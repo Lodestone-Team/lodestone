@@ -7,11 +7,7 @@ use gpui::{
     AnyElement, App, Context, Entity, IntoElement, KeyDownEvent, RenderImage, SharedString, div,
     img, prelude::*,
 };
-use launcher_core::{
-    cores::connect::{SharedServer, server_instance},
-    friend_list::{Friend, FriendStatus as Status, lan, ops::LinkReply},
-    ui_skin::SurfaceId,
-};
+use launcher_core::cores::connect::{SharedServer, server_instance};
 
 use lodestone_ui::values::truncate::sanitize;
 
@@ -19,20 +15,19 @@ use super::{
     Servers,
     extras::note,
     facts,
-    friend_list::{AddFriend, CoreServers, FriendDialog, FriendPrompt, expiry_label, hex, short},
+    friend_list::{AddFriend, CoreServers, FriendDialog, FriendPrompt, hex},
     friends::{JoinStage, Liveness},
+    friends_page::settings_dialog,
+    online_friends::Person,
 };
 use crate::{
     components::{
         Button, ButtonSize, ButtonVariant, Checkbox, Dialog, Fact, FactLine, FactList, FactValue,
-        Icon, ItemIcon, Kind, KindIcon, LoadingDots, NameGroup, NameItem, NameList, Num,
-        ObjectCard, ObjectChip, ReasonTag, StatusBadge, Toggle, ValueField, ValueKind,
+        Icon, Kind, KindIcon, LoadingDots, ObjectCard, StatusBadge,
         a11y::{Accessible, Role},
         readable::key_value,
-        readable::object_name,
     },
-    i18n::{CommonMsg, FactMsg, FriendListMsg as M, FriendListPlural as P, ServersMsg, t, tr, trn},
-    skin::Skinned,
+    i18n::{CommonMsg, FriendListMsg as M, OnlineFriendsMsg as OnlineMsg, ServersMsg, t, tr},
     theme::{self, Tone, colors, fonts, leading, px, radius, text, weights},
 };
 
@@ -45,7 +40,7 @@ fn paragraph(value: impl Into<SharedString>) -> gpui::Div {
 }
 
 /// A safety code, in a monospaced box so its groups line up.
-fn code_box(
+pub(super) fn code_box(
     id: impl Into<SharedString>,
     label: impl Into<SharedString>,
     code: &str,
@@ -78,7 +73,7 @@ fn code_box(
 }
 
 /// A warning box with an icon.
-fn warning(body: impl Into<SharedString>, color: theme::Color) -> gpui::Div {
+pub(super) fn warning(body: impl Into<SharedString>, color: theme::Color) -> gpui::Div {
     div()
         .flex()
         .flex_row()
@@ -106,28 +101,10 @@ fn warning(body: impl Into<SharedString>, color: theme::Color) -> gpui::Div {
         )
 }
 
-/// Friends with the same name as someone, in case one is pretending: a "Same name as"
-/// tag, a chip for each, and the advice under them.
-fn same_name(names: &[String], advice: &'static str) -> gpui::Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .gap_1p5()
-                .child(ReasonTag::new(t(M::SameNameTag)).icon(Icon::TriangleExclamation))
-                .children(names.iter().map(|name| {
-                    ObjectChip::new(sanitize(name, 64))
-                        .kind(Kind::Friend)
-                        .max_w(px(200.))
-                })),
-        )
-        .child(note(advice).text_color(colors::YELLOW))
+/// Friends with the same name as someone, in case one is pretending.
+pub(super) fn same_name(names: &[String]) -> gpui::Div {
+    let names: Vec<String> = names.iter().map(|name| sanitize(name, 64)).collect();
+    note(tr!(M::SameName, names = names.join(", "))).text_color(colors::YELLOW)
 }
 
 pub(super) fn working(label: impl Into<SharedString>) -> gpui::Div {
@@ -138,18 +115,6 @@ pub(super) fn working(label: impl Into<SharedString>) -> gpui::Div {
         .gap_2()
         .child(LoadingDots)
         .child(note(label))
-}
-
-pub(super) fn row() -> gpui::Div {
-    div()
-        .flex()
-        .flex_row()
-        .items_center()
-        .gap_3()
-        .px_4()
-        .py_2p5()
-        .border_t_1()
-        .border_color(crate::theme::ink::border())
 }
 
 /// A Minecraft face (a skin's head), `size` pixels square: `None` without one, so
@@ -179,887 +144,95 @@ fn host_card(name: &str) -> ObjectCard {
 }
 
 impl Servers {
-    /// "Friends": this person, their friend links and answers, and their friends.
-    pub(super) fn render_friend_list(&self, cx: &mut Context<Self>) -> AnyElement {
-        let list = &self.friend_list;
-        let book = &list.snapshot.book;
-        let header = div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap_3()
-            .px_4()
-            .py_3()
-            .child(Icon::UserGroup.render(px(16.), colors::GRAY_400))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .id("friend-list-title")
-                            .role(Role::Heading)
-                            .aria_level(2)
-                            .aria_label(t(M::Title))
-                            .font_family(fonts::heading())
-                            .text_size(theme::text_size(text::H3))
-                            .font_weight(weights::BOLD.into())
-                            .text_color(crate::theme::ink::text())
-                            .child(t(M::Title)),
-                    )
-                    .child(note(t(M::Hint)))
-                    // the friend list uses the Connect service setting: say when it isn't
-                    // the default, so testers don't forget
-                    .children(crate::shell::connect_service::custom_note().map(|relay| {
-                        note(relay)
-                            .id("friend-list-dev-relay")
-                            .font_weight(weights::BOLD.into())
-                            .text_color(colors::YELLOW)
-                    })),
-            )
-            .when(list.refreshing, |this| this.child(LoadingDots))
-            .when(list.opened, |this| {
-                this.child(
-                    Button::new("friend-list-refresh", t(CommonMsg::Refresh))
-                        .size(ButtonSize::Slim)
-                        .variant(ButtonVariant::Ghost)
-                        .icon(Icon::ArrowsRotate)
-                        .disabled(list.refreshing)
-                        .on_click(cx.listener(|this, _, _, cx| this.start_friend_refresh(cx))),
-                )
-            })
-            .child(
-                Button::new("friend-list-add", t(M::AddFriend))
-                    .size(ButtonSize::Slim)
-                    .icon(Icon::Plus)
-                    .on_click(cx.listener(|this, _, _, cx| this.open_add_friend(None, cx))),
-            );
-
-        // you: the name chosen, else the Minecraft name (the list starts with it, without
-        // asking, once a friend is added), else "Choose name"
-        let profile = self.my_profile(cx);
-        let accounts = self.accounts.read(cx);
-        let my_face = profile.as_ref().and_then(|p| {
-            accounts
-                .accounts()
-                .iter()
-                .find(|a| *a.uuid.as_bytes() == p.uuid)
-                .and_then(|a| accounts.avatar(&a.id).cloned())
-        });
-        let (my_name, from_minecraft) = match (&profile, book.name.is_empty()) {
-            (Some(p), true) => (p.name.clone(), true),
-            _ => (
-                book.name.clone(),
-                book.name_from_profile && profile.as_ref().is_some_and(|p| p.name == book.name),
-            ),
-        };
-        // the face is the profile's only while the name is its own
-        let my_face = my_face.filter(|_| from_minecraft);
-        let you = if my_name.is_empty() {
-            row()
-                .id("friend-list-you")
-                .child(Icon::CircleUser.render(px(16.), colors::GRAY_500))
-                .child(note(t(M::NoNameYet)).flex_1().min_w_0())
-                .child(
-                    Button::new("friend-list-choose-name", t(M::ChooseName))
-                        .size(ButtonSize::Slim)
-                        .variant(ButtonVariant::Primary)
-                        .on_click(cx.listener(|this, _, _, cx| this.open_friend_name(cx))),
-                )
-        } else {
-            row()
-                .id("friend-list-you")
-                .accessible(
-                    Role::Group,
-                    "friend-list-you",
-                    format!("{}: {my_name}", t(M::You)),
-                )
-                .child(match face(my_face, 20.) {
-                    Some(face) => face.into_any_element(),
-                    None => Icon::CircleUser
-                        .render(px(16.), crate::theme::accent::light())
-                        .into_any_element(),
-                })
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_w_0()
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .gap_2()
-                                .child(note(t(M::You)))
-                                .child(
-                                    div()
-                                        .truncate()
-                                        .font_weight(weights::BOLD.into())
-                                        .text_color(crate::theme::ink::text())
-                                        .child(my_name.clone()),
-                                )
-                                .when(from_minecraft, |this| {
-                                    this.child(note(t(M::MinecraftNameNote)).flex_none())
-                                }),
-                        )
-                        .when(!list.snapshot.safety_code.is_empty(), |this| {
-                            this.child(
-                                div().pt_1().w(px(320.)).max_w_full().child(
-                                    ValueField::new(
-                                        "friend-list-safety-code",
-                                        list.snapshot.safety_code.clone(),
-                                    )
-                                    .label(t(M::YourSafetyCode))
-                                    .kind(ValueKind::Code),
-                                ),
-                            )
-                        }),
-                )
-                .child(
-                    Button::new("friend-list-edit-name", t(M::EditName))
-                        .size(ButtonSize::Slim)
-                        .variant(ButtonVariant::Ghost)
-                        .on_click(cx.listener(|this, _, _, cx| this.open_friend_name(cx))),
-                )
-                // an identity to retire only once there is one
-                .when(list.opened && !book.name.is_empty(), |this| {
-                    this.child(
-                        Button::new("friend-list-retire", t(M::Retire))
-                            .size(ButtonSize::Slim)
-                            .variant(ButtonVariant::Danger)
-                            .on_click(cx.listener(|this, _, _, cx| this.open_friend_retire(cx))),
-                    )
-                })
-        };
-
-        let mut body: Vec<AnyElement> = vec![you.into_any_element()];
-        // the cores friends see this person share from, each with Retire (a lost or
-        // stolen computer)
-        for core in &book.my_cores {
-            let id = format!("friend-list-core-{}", short(&core.fingerprint));
-            let fingerprint = core.fingerprint.clone();
-            let lan = core.source.as_deref() == Some(lan::LAN_SOURCE);
-            let label: String = if lan {
-                t(M::LanFromHere).into()
-            } else {
-                key_value(t(M::SharingFrom), &core.name).into()
-            };
-            let line = if lan {
-                note(label.clone())
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .into_any_element()
-            } else {
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(
-                        FactLine::row(SharedString::from(format!("{id}-facts"))).fact(Fact::new(
-                            t(M::SharingFrom),
-                            ObjectChip::new(sanitize(&core.name, 64))
-                                .kind(Kind::Computer)
-                                .muted(),
-                        )),
-                    )
-                    .into_any_element()
-            };
-            body.push(
-                row()
-                    .id(SharedString::from(id.clone()))
-                    .accessible(Role::Group, id.clone(), label.clone())
-                    .pl_8()
-                    .child(Icon::Server.render(px(13.), colors::GRAY_400))
-                    .child(line)
-                    .child(
-                        Button::new(SharedString::from(format!("{id}-retire")), t(M::RetireCore))
-                            .size(ButtonSize::Slim)
-                            .variant(ButtonVariant::Ghost)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.open_friend_retire_core(&fingerprint, cx)
-                            })),
-                    )
-                    .into_any_element(),
-            );
-        }
-        body.push(self.render_lan_share(cx));
-        if let Some(error) = &list.open_error {
-            body.push(
-                row()
-                    .child(
-                        note(format!("{}: {error}", t(M::OpenFailed)))
-                            .flex_1()
-                            .text_color(colors::RED_200),
-                    )
-                    .child(
-                        Button::new("friend-list-retry", t(CommonMsg::TryAgain))
-                            .size(ButtonSize::Slim)
-                            .variant(ButtonVariant::Ghost)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.reopen_friend_list(cx);
-                            })),
-                    )
-                    .into_any_element(),
-            );
-        }
-        if !list.problems.is_empty() {
-            // each friend that couldn't be checked, with why; problems not about one
-            // friend under them
-            let (named, general): (Vec<_>, Vec<_>) =
-                list.problems.iter().partition(|(name, _)| name.is_some());
-            let has_named = !named.is_empty();
-            let mut group = NameGroup::new(t(M::RefreshProblem));
-            for (name, why) in named {
-                group = group.item(
-                    NameItem::new(sanitize(name.as_deref().unwrap_or_default(), 64))
-                        .icon(ItemIcon::Failed)
-                        .reason(why.clone()),
-                );
-            }
-            body.push(
-                row()
-                    .items_start()
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w_0()
-                            .gap_1()
-                            .when(has_named, |this| {
-                                this.child(
-                                    NameList::new("friend-list-problems")
-                                        .group(group)
-                                        .collapsed_after(5),
-                                )
-                            })
-                            .children(general.into_iter().map(|(_, why)| {
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .items_start()
-                                    .gap_2()
-                                    .child(
-                                        Icon::TriangleExclamation.render(px(13.), colors::YELLOW),
-                                    )
-                                    .child(note(why.clone()).flex_1().min_w_0())
-                            })),
-                    )
-                    .into_any_element(),
-            );
-        }
-        if list.refreshing {
-            body.push(row().child(working(t(M::Refreshing))).into_any_element());
-        }
-        if book
-            .links
-            .iter()
-            .any(|l| !self.online.is_pairing_link(&l.code))
-        {
-            body.push(self.render_links(cx));
-        }
-        let friends = list.sorted();
-        if friends.is_empty() && list.open_error.is_none() {
-            body.push(
-                row()
-                    .id("friend-list-empty")
-                    .py_3()
-                    .child(note(t(M::NoFriendsYet)).flex_1().min_w_0())
-                    .into_any_element(),
-            );
-        }
-        for friend in friends {
-            body.push(self.friend_list_row(friend, cx));
-        }
-
-        div()
-            .id("friend-list")
-            .flex()
-            .flex_col()
-            .w_full()
-            .rounded(radius::XL)
-            .border_1()
-            .border_color(crate::theme::ink::border())
-            .bg(colors::GRAY_850)
-            .surface(SurfaceId::Card)
-            .child(header)
-            .children(body)
-            .into_any_element()
-    }
-
-    /// "Share LAN worlds with friends": the switch, and what's shared now.
-    fn render_lan_share(&self, cx: &mut Context<Self>) -> AnyElement {
-        let share = &self.lan_share;
-        let on = share.enabled;
-        let mut details = div().flex().flex_col().gap_1().flex_1().min_w_0().child(
-            div()
-                .font_weight(weights::BOLD.into())
-                .text_color(crate::theme::ink::text())
-                .child(t(M::ShareLan)),
-        );
-        if !on {
-            details = details.child(note(t(M::ShareLanBody)));
-        } else if let Some(problem) = &share.problem {
-            let problem = if problem == super::friend_list::NO_LIST {
-                t(M::LanNoList).to_string()
-            } else {
-                tr!(M::LanProblem, error = problem)
-            };
-            details = details.child(note(problem).text_color(colors::YELLOW));
-        } else if share.open.is_empty() {
-            details = details.child(note(t(M::LanNoneOpen)));
-        } else {
-            let joined = match &share.state {
-                Some(lan::LanHostState::Sharing { connected }) if *connected > 0 => {
-                    Some(*connected as u64)
-                }
-                _ => None,
-            };
-            for (i, world) in share.open.iter().enumerate() {
-                let name = if world.name.is_empty() {
-                    t(M::LanWorld).to_string()
-                } else {
-                    sanitize(&world.name, 120)
-                };
-                details = details.child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_2()
-                        .child(
-                            div()
-                                .flex_none()
-                                .size(px(6.))
-                                .rounded_full()
-                                .bg(colors::GREEN_200),
-                        )
-                        .child(
-                            div().flex_1().min_w_0().child(
-                                FactLine::row(("friend-list-lan-world", i))
-                                    .fact(Fact::new(
-                                        t(M::LanSharing),
-                                        ObjectChip::new(name).kind(Kind::World),
-                                    ))
-                                    .facts(joined.filter(|_| i == 0).map(|joined| {
-                                        Fact::icon(
-                                            Icon::UserGroup,
-                                            t(FactMsg::Joined),
-                                            Num::count(joined),
-                                        )
-                                    })),
-                            ),
-                        ),
-                );
-            }
-            match &share.state {
-                Some(lan::LanHostState::Problem(error)) => {
-                    details = details
-                        .child(note(tr!(M::LanProblem, error = error)).text_color(colors::YELLOW));
-                }
-                Some(lan::LanHostState::Starting) | None => {
-                    details = details.child(note(t(M::LanStarting)));
-                }
-                _ => {}
-            }
-            if share.open.iter().any(|w| w.online_mode == Some(true)) {
-                details = details.child(note(t(M::LanOnlineMode)));
-            }
-        }
-        row()
-            .id("friend-list-lan")
-            .accessible(Role::Group, "friend-list-lan", t(M::ShareLan))
-            .items_start()
-            .child(
-                div()
-                    .pt(px(2.))
-                    .child(Icon::Cube.render(px(14.), colors::GRAY_400)),
-            )
-            .child(details)
-            .child(
-                Toggle::new("friend-list-lan-toggle", on)
-                    .label(t(M::ShareLan))
-                    .on_change(cx.listener(|this, value: &bool, _, cx| {
-                        this.set_share_lan_worlds(*value, cx)
-                    })),
-            )
-            .into_any_element()
-    }
-
-    /// "Your friend links": each open link, and the answers waiting under it.
-    fn render_links(&self, cx: &mut Context<Self>) -> AnyElement {
-        let list = &self.friend_list;
-        let replies = list.waiting_replies();
-        let mut out = div().flex().flex_col().child(
-            row()
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .font_weight(weights::BOLD.into())
-                        .text_color(crate::theme::ink::text())
-                        .child(t(M::LinksTitle)),
-                )
-                .child(
-                    Button::new("friend-list-check-answers", t(M::CheckAnswers))
-                        .size(ButtonSize::Slim)
-                        .variant(ButtonVariant::Ghost)
-                        .on_click(cx.listener(|this, _, _, cx| this.check_friend_replies(cx))),
-                ),
-        );
-        let links = &list.snapshot.book.links;
-        for link in links
-            .iter()
-            .filter(|l| !self.online.is_pairing_link(&l.code))
-        {
-            let code = link.code.clone();
-            let id = format!("friend-link-{}", link.code.to_lowercase());
-            let answers: Vec<&&LinkReply> =
-                replies.iter().filter(|r| r.code == link.code).collect();
-            out = out.child(
-                div()
-                    .id(SharedString::from(id.clone()))
-                    .accessible(Role::ListItem, id.clone(), t(M::LinksTitle))
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_3()
-                    .pl_8()
-                    .pr_4()
-                    .py_1p5()
-                    .child(Icon::Link.render(px(13.), colors::GRAY_500))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap_3()
-                            .flex_1()
-                            .min_w_0()
-                            .child(StatusBadge::new(t(M::LinkWaiting), Tone::Neutral))
-                            .child(
-                                div().flex_1().min_w_0().child(
-                                    FactLine::row(SharedString::from(format!("{id}-facts")))
-                                        .fact(Fact::new(t(M::LinkUses), t(M::LinkUsesOnce)))
-                                        .fact(Fact::icon(
-                                            Icon::Clock,
-                                            t(FactMsg::Expires),
-                                            FactValue::time(expiry_label(link.expires)),
-                                        )),
-                                ),
-                            ),
-                    )
-                    .child(
-                        Button::new(SharedString::from(format!("{id}-cancel")), t(M::CancelLink))
-                            .size(ButtonSize::Slim)
-                            .variant(ButtonVariant::Ghost)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.cancel_friend_link(&code, cx)
-                            })),
-                    ),
-            );
-            for reply in answers {
-                out = out.child(self.reply_row(reply, cx));
-            }
-        }
-        out.into_any_element()
-    }
-
-    /// An answer to one of this person's links: who, their code, warnings, Accept.
-    fn reply_row(&self, reply: &LinkReply, cx: &mut Context<Self>) -> AnyElement {
-        let id = format!(
-            "friend-reply-{}-{}",
-            reply.code.to_lowercase(),
-            short(&reply.key)
-        );
-        let busy = self.friend_list.busy.contains(&reply.key);
-        let reply_face = face(self.friend_list.head(reply.player.as_ref()), 28.);
-        let (accept_code, accept_key) = (reply.code.clone(), reply.key.clone());
-        let (ignore_code, ignore_key) = (reply.code.clone(), reply.key.clone());
-        div()
-            .id(SharedString::from(id.clone()))
-            .accessible(
-                Role::ListItem,
-                id.clone(),
-                key_value(&reply.name, t(M::ReplyFrom)),
-            )
-            .flex()
-            .flex_col()
-            .gap_2()
-            .mx_4()
-            .mb_2()
-            .ml_8()
-            .px_3()
-            .py_2p5()
-            .rounded(radius::LG)
-            .border_1()
-            .border_color(crate::theme::accent::light().opacity(40))
-            .bg(crate::theme::accent::light().opacity(6))
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_3()
-                    .children(reply_face)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w_0()
-                            .child(note(t(M::ReplyFrom)))
-                            .child(object_name(sanitize(&reply.name, 64)))
-                            .child(
-                                FactLine::row(SharedString::from(format!("{id}-facts")))
-                                    .fact(Fact::new(
-                                        t(M::SafetyCode),
-                                        FactValue::mono(reply.safety_code.clone()),
-                                    ))
-                                    .facts(reply.player.as_ref().filter(|p| !p.offline).map(
-                                        |player| {
-                                            Fact::new(
-                                                t(M::MinecraftName),
-                                                FactValue::mono(player.name.clone()),
-                                            )
-                                        },
-                                    )),
-                            ),
-                    )
-                    .when(busy, |this| this.child(LoadingDots))
-                    .child(
-                        Button::new(SharedString::from(format!("{id}-ignore")), t(M::Ignore))
-                            .size(ButtonSize::Slim)
-                            .variant(ButtonVariant::Ghost)
-                            .disabled(busy)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.ignore_friend_reply(&ignore_code, &ignore_key, cx)
-                            })),
-                    )
-                    .child(
-                        Button::new(SharedString::from(format!("{id}-accept")), t(M::Accept))
-                            .size(ButtonSize::Slim)
-                            .variant(ButtonVariant::Primary)
-                            .disabled(busy)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.accept_friend_reply(&accept_code, &accept_key, cx)
-                            })),
-                    ),
-            )
-            // the profile is their launcher's word: said so, beside the face it draws
-            .when_some(reply.player.as_ref().filter(|p| !p.offline), |this, _| {
-                this.child(note(t(M::PlaysAs)))
-            })
-            .when(reply.answers > 1, |this| {
-                this.child(warning(
-                    trn!(P::AnsweredTimes, reply.answers),
-                    colors::YELLOW,
-                ))
-            })
-            .when(!reply.same_name_as.is_empty(), |this| {
-                this.child(same_name(&reply.same_name_as, t(M::SameNameAs)))
-            })
-            .into_any_element()
-    }
-
-    /// A friend: their name, whether codes were compared, which cores share now; and,
-    /// expanded, their servers and what can be done about them.
-    fn friend_list_row(&self, friend: &Friend, cx: &mut Context<Self>) -> AnyElement {
-        let list = &self.friend_list;
-        let key = friend.key.clone();
-        let id = format!("friend-list-{}", short(&friend.key));
-        let expanded = list.expanded.contains(&friend.key);
-        let online = list.online(friend);
-        let cores = friend.joinable_cores(launcher_core::friend_list::now());
-        let (dot, status_line): (theme::Color, AnyElement) = match friend.status {
-            Status::Pending => (
-                colors::YELLOW,
-                StatusBadge::new(t(M::WaitingToConfirm), Tone::Warning).into_any_element(),
-            ),
-            Status::Retired => (colors::GRAY_500, note(t(M::Retired)).into_any_element()),
-            Status::Active if cores.is_empty() => (
-                colors::GRAY_500,
-                note(t(M::SharesNothing)).into_any_element(),
-            ),
-            Status::Active => match online {
-                Some(true) => {
-                    let online: Vec<_> = cores
-                        .iter()
-                        .filter(|c| {
-                            list.presence
-                                .get(&(friend.key.clone(), hex(&c.fingerprint)))
-                                == Some(&true)
-                        })
-                        .collect();
-                    // their launcher is online only while a world is open to LAN
-                    let status = if online.iter().all(|c| friend.is_launcher(&c.fingerprint)) {
-                        StatusBadge::new(t(M::LanOpenStatus), Tone::Success).into_any_element()
-                    } else {
-                        // each computer sharing now, as a chip after the badge
-                        div()
-                            .flex()
-                            .flex_row()
-                            .flex_wrap()
-                            .items_center()
-                            .gap_1p5()
-                            .child(StatusBadge::new(t(M::CoreOnline), Tone::Success))
-                            .children(online.iter().map(|c| {
-                                if friend.is_launcher(&c.fingerprint) {
-                                    ObjectChip::new(t(M::LanWorlds))
-                                        .kind(Kind::World)
-                                        .muted()
-                                        .max_w(px(200.))
-                                } else {
-                                    ObjectChip::new(sanitize(&c.name, 64))
-                                        .kind(Kind::Computer)
-                                        .muted()
-                                        .max_w(px(200.))
-                                }
-                            }))
-                            .into_any_element()
-                    };
-                    (colors::GREEN_200, status)
-                }
-                // A core only answers friends it shares something with, so this is
-                // also what a running core that shares nothing with them looks like.
-                _ => (
-                    colors::GRAY_500,
-                    note(t(M::NotSharingNow)).into_any_element(),
-                ),
-            },
-        };
-        let toggle_key = key.clone();
-        let verify_key = key.clone();
-        let friend_face = face(list.head(friend.minecraft()), 24.);
-        let mut row_el = div()
-            .id(SharedString::from(id.clone()))
-            .accessible(
-                Role::ListItem,
-                id.clone(),
-                friend.display_name().to_string(),
-            )
-            .flex()
-            .flex_col()
-            .border_t_1()
-            .border_color(crate::theme::ink::border())
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_3()
-                    .px_4()
-                    .py_2p5()
-                    .child(div().flex_none().size(px(8.)).rounded_full().bg(dot))
-                    .children(friend_face)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(
-                                        div()
-                                            .truncate()
-                                            .font_weight(weights::BOLD.into())
-                                            .text_color(crate::theme::ink::text())
-                                            .child(friend.display_name().to_string()),
-                                    )
-                                    .child(if friend.verified {
-                                        StatusBadge::new(t(M::Verified), Tone::Success)
-                                    } else {
-                                        StatusBadge::new(t(M::NotVerified), Tone::Warning)
-                                    })
-                                    .when(friend.hidden, |this| {
-                                        this.child(StatusBadge::new(t(M::Hidden), Tone::Neutral))
-                                    }),
-                            )
-                            .child(div().pt_0p5().child(status_line))
-                            .when(friend.nickname.is_some(), |this| {
-                                this.child(
-                                    FactLine::row(SharedString::from(format!("{id}-their-name")))
-                                        .fact(Fact::new(
-                                            t(M::TheirName),
-                                            FactValue::object(sanitize(&friend.name, 64)),
-                                        )),
-                                )
-                            })
-                            // a name like another friend's (after a rename too): in case
-                            // someone is pretending
-                            .when_some(
-                                list.snapshot.name_clashes.get(&friend.key),
-                                |this, names| this.child(same_name(names, t(M::NameLikeBody))),
-                            ),
-                    )
-                    // open, the panel's actions have Compare codes
-                    .when(!friend.verified && !expanded, |this| {
-                        this.child(
-                            Button::new(
-                                SharedString::from(format!("{id}-verify")),
-                                t(M::CompareCodes),
-                            )
-                            .size(ButtonSize::Slim)
-                            .variant(ButtonVariant::Ghost)
-                            .on_click(cx.listener(
-                                move |this, _, _, cx| this.open_friend_verify(&verify_key, cx),
-                            )),
-                        )
-                    })
-                    .child(
-                        Button::new(SharedString::from(format!("{id}-servers")), t(M::Servers))
-                            .size(ButtonSize::Slim)
-                            .variant(ButtonVariant::Ghost)
-                            .icon_right(if expanded {
-                                Icon::ChevronDown
-                            } else {
-                                Icon::ChevronRight
-                            })
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.toggle_friend(&toggle_key, cx)
-                            })),
-                    ),
-            );
-        if expanded {
-            row_el = row_el.child(self.friend_panel(friend, &id, cx));
-        }
-        row_el.into_any_element()
-    }
-
-    /// A friend's servers, by core, and the friend's actions.
-    fn friend_panel(&self, friend: &Friend, id: &str, cx: &mut Context<Self>) -> AnyElement {
+    /// The servers a friend shares now, under their row. Computers that don't answer
+    /// aren't listed; with more than one that does, each has its name.
+    pub(super) fn friend_servers_panel(
+        &self,
+        person: &Person,
+        id: &str,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let list = &self.friend_list;
         let joining = matches!(
             self.friends.join.current().map(|p| &p.stage),
             Some(JoinStage::Connecting { .. } | JoinStage::Preparing { .. })
         );
-        let mut panel = div().flex().flex_col().gap_2().pl_8().pr_4().pb_3();
-        // "Waiting for … to confirm" and "Not sharing any server with you yet" are
-        // already under the friend's name
-        let cores = friend.joinable_cores(launcher_core::friend_list::now());
-        // with one core, the status under the friend's name is that core's
-        let several = cores.len() > 1;
-        for core in cores {
-            let fingerprint = hex(&core.fingerprint);
-            let slot = (friend.key.clone(), fingerprint.clone());
-            let online = list.presence.get(&slot).copied();
-            let core_id = format!("{id}-{}", &fingerprint[..8]);
-            // their launcher: worlds open to LAN, shown only while one is
-            let lan_host = friend
-                .is_launcher(&core.fingerprint)
-                .then(|| friend.display_name().to_string());
-            if lan_host.is_some() && online != Some(true) {
-                continue;
+        let now = launcher_core::friend_list::now();
+        let mut cores = Vec::new();
+        for friend in &person.friends {
+            for core in friend.joinable_cores(now) {
+                let slot = (friend.key.clone(), hex(&core.fingerprint));
+                let online = list.presence.get(&slot).copied();
+                let launcher = friend.is_launcher(&core.fingerprint);
+                // their launcher shares worlds open to LAN, only while one is
+                if online != Some(false) && (!launcher || online == Some(true)) {
+                    cores.push((core.name.clone(), launcher, slot));
+                }
             }
-            let core_name: String = if lan_host.is_some() {
+        }
+        let several = cores.len() > 1;
+        let mut panel = div().flex().flex_col().gap_2().pl(px(44.));
+        for (name, launcher, slot) in cores {
+            let (key, fingerprint) = &slot;
+            let core_id = format!("{id}-{}", &fingerprint[..8]);
+            let lan_host = launcher.then(|| person.name.to_string());
+            let name: String = if launcher {
                 t(M::LanWorlds).into()
             } else {
-                core.name.clone()
+                sanitize(&name, 64)
             };
-            // asks this core for its servers now, once they were asked; they're also
-            // asked again on their own, soon while a server starts
-            let checking = list.checking.contains(&slot);
-            let check = matches!(
-                list.servers.get(&slot),
-                Some(CoreServers::Loaded(_) | CoreServers::Failed(_))
-            ) || checking;
-            let (check_key, check_fp) = slot.clone();
-            let mut block = div()
-                .id(SharedString::from(core_id.clone()))
-                .accessible(Role::Group, core_id.clone(), core_name.clone())
-                .flex()
-                .flex_col()
-                .rounded(radius::LG)
-                .border_1()
-                .border_color(crate::theme::ink::border())
-                .bg(colors::GRAY_900)
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_2()
-                        .px_3()
-                        .py_2()
-                        .child(
-                            if lan_host.is_some() {
-                                Icon::Cube
-                            } else {
-                                Icon::Server
-                            }
-                            .render(px(13.), colors::GRAY_400),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .font_weight(weights::BOLD.into())
-                                .text_color(crate::theme::ink::text())
-                                .child(core_name.clone()),
-                        )
-                        .child(
-                            note(match online {
-                                Some(true) if several => t(M::CoreOnline),
-                                Some(false) if several => t(M::CoreOffline),
-                                _ => "",
-                            })
-                            .text_color(if online == Some(true) {
-                                colors::GREEN_200
-                            } else {
-                                crate::theme::ink::muted()
-                            }),
-                        )
-                        .when(check, |this| {
-                            this.child(
+            let line = |child: AnyElement| {
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .px_3()
+                    .py_2()
+                    .child(child)
+            };
+            let mut rows: Vec<AnyElement> = Vec::new();
+            if several {
+                rows.push(line(note(name.clone()).into_any_element()).into_any_element());
+            }
+            match list.servers.get(&slot) {
+                Some(CoreServers::Loading) => rows.push(
+                    line(working(t(M::LoadingServers)).into_any_element()).into_any_element(),
+                ),
+                Some(CoreServers::Failed(error)) => {
+                    let checking = list.checking.contains(&slot);
+                    let (key, fingerprint) = slot.clone();
+                    let error = note(tr!(M::ServersFailed, error = error))
+                        .flex_1()
+                        .min_w_0()
+                        .text_color(colors::YELLOW);
+                    rows.push(
+                        line(error.into_any_element())
+                            .child(
                                 Button::new(
                                     SharedString::from(format!("{core_id}-check")),
-                                    t(if checking {
-                                        ServersMsg::FriendChecking
-                                    } else {
-                                        ServersMsg::FriendCheck
-                                    }),
+                                    t(CommonMsg::TryAgain),
                                 )
                                 .size(ButtonSize::Slim)
                                 .variant(ButtonVariant::Ghost)
-                                .icon(Icon::ArrowsRotate)
+                                .loading(checking)
                                 .disabled(checking)
                                 .on_click(cx.listener(
                                     move |this, _, _, cx| {
-                                        this.check_friend_core(&check_key, &check_fp, cx)
+                                        this.check_friend_core(&key, &fingerprint, cx)
                                     },
                                 )),
                             )
-                        }),
-                );
-            match list.servers.get(&slot) {
-                Some(CoreServers::Loading) => {
-                    block = block.child(div().px_3().pb_2().child(working(t(M::LoadingServers))));
-                }
-                Some(CoreServers::Failed(error)) => {
-                    block = block.child(
-                        note(tr!(M::ServersFailed, error = error))
-                            .px_3()
-                            .pb_2()
-                            .text_color(colors::YELLOW),
+                            .into_any_element(),
                     );
                 }
-                Some(CoreServers::Loaded(servers)) if servers.is_empty() => {
-                    block = block.child(note(t(M::NoServersShared)).px_3().pb_2());
-                }
+                Some(CoreServers::Loaded(servers)) if servers.is_empty() => rows
+                    .push(line(note(t(M::NoServersShared)).into_any_element()).into_any_element()),
                 Some(CoreServers::Loaded(servers)) => {
                     for server in servers {
-                        block = block.child(self.friend_server_row(
-                            &friend.key,
-                            &fingerprint,
+                        rows.push(self.friend_server_row(
+                            key,
+                            fingerprint,
                             &core_id,
                             server,
                             joining,
@@ -1068,89 +241,38 @@ impl Servers {
                         ));
                     }
                 }
-                None if online != Some(false) => {
-                    let (key, fp) = slot.clone();
-                    block = block.child(
-                        div().px_3().pb_2().child(
-                            Button::new(
-                                SharedString::from(format!("{core_id}-load")),
-                                t(M::ShowServers),
-                            )
-                            .size(ButtonSize::Slim)
-                            .variant(ButtonVariant::Ghost)
-                            .on_click(cx.listener(
-                                move |this, _, _, cx| {
-                                    this.friend_servers(key.clone(), fp.clone(), cx).detach()
-                                },
-                            )),
-                        ),
-                    );
+                None => {
+                    let (key, fingerprint) = slot.clone();
+                    let show = Button::new(
+                        SharedString::from(format!("{core_id}-load")),
+                        t(M::ShowServers),
+                    )
+                    .size(ButtonSize::Slim)
+                    .variant(ButtonVariant::Ghost)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.friend_servers(key.clone(), fingerprint.clone(), cx)
+                            .detach()
+                    }));
+                    rows.push(line(show.into_any_element()).into_any_element());
                 }
-                None => {}
             }
-            panel = panel.child(block);
+            panel = panel.child(
+                div()
+                    .id(SharedString::from(core_id.clone()))
+                    .accessible(Role::Group, core_id.clone(), name)
+                    .flex()
+                    .flex_col()
+                    .rounded(radius::LG)
+                    .bg(colors::GRAY_900)
+                    .children(rows.into_iter().enumerate().map(|(i, row)| {
+                        div()
+                            .when(i > 0, |this| {
+                                this.border_t_1().border_color(crate::theme::ink::border())
+                            })
+                            .child(row)
+                    })),
+            );
         }
-        let (verify_key, rename_key, hide_key, remove_key) = (
-            friend.key.clone(),
-            friend.key.clone(),
-            friend.key.clone(),
-            friend.key.clone(),
-        );
-        panel = panel.child(
-            div()
-                .flex()
-                .flex_row()
-                .flex_wrap()
-                .gap_2()
-                .child(
-                    Button::new(
-                        SharedString::from(format!("{id}-codes")),
-                        t(M::CompareCodes),
-                    )
-                    .size(ButtonSize::Slim)
-                    .variant(ButtonVariant::Ghost)
-                    .on_click(
-                        cx.listener(move |this, _, _, cx| this.open_friend_verify(&verify_key, cx)),
-                    ),
-                )
-                .child(
-                    Button::new(
-                        SharedString::from(format!("{id}-rename")),
-                        t(CommonMsg::Rename),
-                    )
-                    .size(ButtonSize::Slim)
-                    .variant(ButtonVariant::Ghost)
-                    .on_click(
-                        cx.listener(move |this, _, _, cx| this.open_friend_rename(&rename_key, cx)),
-                    ),
-                )
-                .child(
-                    Button::new(
-                        SharedString::from(format!("{id}-hide")),
-                        t(if friend.hidden {
-                            M::StopHiding
-                        } else {
-                            M::HideFromThem
-                        }),
-                    )
-                    .size(ButtonSize::Slim)
-                    .variant(ButtonVariant::Ghost)
-                    .on_click(
-                        cx.listener(move |this, _, _, cx| this.toggle_friend_hidden(&hide_key, cx)),
-                    ),
-                )
-                .child(
-                    Button::new(
-                        SharedString::from(format!("{id}-remove")),
-                        t(CommonMsg::Remove),
-                    )
-                    .size(ButtonSize::Slim)
-                    .variant(ButtonVariant::Danger)
-                    .on_click(
-                        cx.listener(move |this, _, _, cx| this.open_friend_remove(&remove_key, cx)),
-                    ),
-                ),
-        );
         panel.into_any_element()
     }
 
@@ -1195,19 +317,10 @@ impl Servers {
             .take(36)
             .collect();
         let id = format!("{core_id}-{instance}");
-        let running = matches!(
-            as_server.state,
-            launcher_core::cores::ServerState::Running | launcher_core::cores::ServerState::Unknown
-        );
-        // why Play and join is off, and that it turns on by itself: the server is
-        // asked again every few seconds while it starts
+        // Play and join turns on by itself: the server is asked again every few seconds
+        // while it starts
         let liveness = Liveness::of_shared(server);
         let blocked = liveness.blocks_play();
-        let waiting = match (lan_host, liveness) {
-            (None, Liveness::Starting) => Some(t(ServersMsg::FriendServerStartingBody)),
-            (None, Liveness::Stopped) => Some(t(ServersMsg::FriendServerStoppedBody)),
-            _ => None,
-        };
         let (play_key, play_fp, play_server) =
             (key.to_string(), fingerprint.to_string(), server.clone());
         // an instance page's link to this server: its link's core is the server's id
@@ -1236,17 +349,6 @@ impl Servers {
             .gap_3()
             .px_3()
             .py_2()
-            .border_t_1()
-            .border_color(crate::theme::ink::border())
-            .child(div().flex_none().size(px(6.)).rounded_full().bg(
-                if liveness == Liveness::Starting {
-                    colors::YELLOW
-                } else if running {
-                    colors::GREEN_200
-                } else {
-                    colors::GRAY_500
-                },
-            ))
             .child(
                 div()
                     .flex()
@@ -1286,7 +388,6 @@ impl Servers {
                             FactLine::row(SharedString::from(format!("{id}-facts"))).facts(line),
                         )
                     })
-                    .children(waiting.map(note))
                     .children(lan_notes.into_iter().map(note))
                     // the tunnel's address on this computer, the same every time
                     .children(magic_port.map(|port| {
@@ -1423,6 +524,15 @@ pub fn friend_list_dialog(
             dialog("friend-add", t(M::AddTitle).into()),
             cancel_button,
         ),
+        FriendDialog::Settings => settings_dialog(
+            servers,
+            this,
+            dialog("friend-settings", t(OnlineMsg::SettingsTitle).into()),
+            cx,
+        )
+        .scroll_body(this.friend_list.settings_scroll.clone())
+        .footer(cancel_button(t(CommonMsg::Done)))
+        .into_any_element(),
         FriendDialog::Verify { key } => {
             let friend = this.friend_list.friend(key);
             let name = name_of(key);
@@ -1471,7 +581,8 @@ pub fn friend_list_dialog(
                 .footer(cancel_button(t(CommonMsg::Done)))
                 .into_any_element()
         }
-        FriendDialog::Rename { key, input } => {
+        FriendDialog::Rename { keys, input } => {
+            let key = keys.first().map(String::as_str).unwrap_or_default();
             let chosen = this
                 .friend_list
                 .friend(key)
@@ -1515,24 +626,29 @@ pub fn friend_list_dialog(
                 .into_any_element()
         }
         FriendDialog::Remove {
-            key,
+            name,
+            player,
+            keys,
             removing,
             error,
         } => {
             let remove = servers.clone();
-            let name = name_of(key);
-            let their_face = face(
-                this.friend_list
-                    .head(this.friend_list.friend(key).and_then(|f| f.minecraft())),
-                32.,
-            );
+            let list = &this.friend_list;
+            let head = match player {
+                Some(player) => this.player_face(player),
+                None => {
+                    let friend = keys.first().and_then(|key| list.friend(key));
+                    list.head(friend.and_then(|f| f.minecraft()))
+                }
+            };
+            let their_face = face(head, 32.);
             dialog("friend-remove", t(M::RemoveTitle).into())
                 .child(
                     div()
                         .flex()
                         .flex_col()
                         .gap_3()
-                        .child(friend_card(&name, their_face))
+                        .child(friend_card(name, their_face))
                         .child(paragraph(t(M::RemoveBody)))
                         .children(error_note(error)),
                 )
@@ -1698,13 +814,7 @@ fn add_dialog(
         let confirm = servers.clone();
         let player = preview.player.as_ref().filter(|p| !p.offline);
         let their_face = face(this.friend_list.head(player), 32.);
-        let mut friend = friend_card(&preview.name, their_face);
-        if let Some(player) = player {
-            friend = friend.fact(Fact::new(
-                t(M::MinecraftName),
-                FactValue::mono(player.name.clone()),
-            ));
-        }
+        let friend = friend_card(&preview.name, their_face);
         let card = div()
             .id("friend-add-card")
             .accessible(
@@ -1721,7 +831,9 @@ fn add_dialog(
                 this.child(div().child(StatusBadge::new(t(M::AlreadyFriends), Tone::Warning)))
             })
             // the profile is the sender's word: said so, beside the face it draws
-            .when_some(player, |this, _| this.child(note(t(M::PlaysAs))))
+            .when_some(player, |this, player| {
+                this.child(note(tr!(M::SaysPlaysAs, name = player.name)))
+            })
             .child(code_box(
                 "friend-add-code",
                 t(M::TheirCode),
@@ -1729,7 +841,7 @@ fn add_dialog(
             ))
             .child(note(t(M::PreviewCompare)))
             .when(!preview.same_name_as.is_empty(), |this| {
-                this.child(same_name(&preview.same_name_as, t(M::SameNameAs)))
+                this.child(same_name(&preview.same_name_as))
             })
             .children(error_note(&add.error));
         return dialog

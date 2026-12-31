@@ -24,6 +24,7 @@ pub mod facts;
 pub mod friend_list;
 mod friend_list_view;
 pub mod friends;
+mod friends_page;
 mod friends_view;
 pub mod host;
 mod host_offer;
@@ -32,7 +33,6 @@ pub mod lan_share;
 pub mod local;
 mod magic;
 pub mod online_friends;
-mod online_friends_view;
 pub mod view;
 // What the control API (`crate::control`) does with cores and servers.
 pub(crate) mod control;

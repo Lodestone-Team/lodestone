@@ -12,6 +12,7 @@
     sh: "launcher/shell/ShellMsg/", shp: "launcher/shell/ShellPlural/",
     sv: "launcher/servers/ServersMsg/", svp: "launcher/servers/ServersPlural/",
     fl: "launcher/friend_list/FriendListMsg/", flp: "launcher/friend_list/FriendListPlural/",
+    of: "launcher/online_friends/OnlineFriendsMsg/",
     ct: "launcher/content/ContentMsg/", ctp: "launcher/content/ContentPlural/",
     is: "launcher/instance_settings/InstanceSettingsMsg/", isp: "launcher/instance_settings/InstanceSettingsPlural/",
     im: "launcher/instances/InstancesMsg/", imp: "launcher/instances/InstancesPlural/",
@@ -20,11 +21,11 @@
     cm: "shared/common/CommonMsg/", cmp: "shared/common/CommonPlural/",
     fm: "shared/format/FormatMsg/", fmp: "shared/format/FormatPlural/",
   };
-  const sh = K(PFX.sh), shp = K(PFX.shp), sv = K(PFX.sv), svp = K(PFX.svp), fl = K(PFX.fl), flp = K(PFX.flp),
+  const sh = K(PFX.sh), shp = K(PFX.shp), sv = K(PFX.sv), svp = K(PFX.svp), fl = K(PFX.fl), flp = K(PFX.flp), of = K(PFX.of),
     ct = K(PFX.ct), ctp = K(PFX.ctp), is = K(PFX.is), isp = K(PFX.isp), im = K(PFX.im), imp = K(PFX.imp),
     wd = K(PFX.wd), wdp = K(PFX.wdp), so = K(PFX.so), sop = K(PFX.sop), cm = K(PFX.cm), cmp = K(PFX.cmp),
     fm = K(PFX.fm), fmp = K(PFX.fmp);
-  const FN_NAME = new Map([[sh, "sh"], [shp, "shp"], [sv, "sv"], [svp, "svp"], [fl, "fl"], [flp, "flp"], [ct, "ct"], [ctp, "ctp"], [is, "is"], [isp, "isp"], [im, "im"], [imp, "imp"], [wd, "wd"], [wdp, "wdp"], [so, "so"], [sop, "sop"], [cm, "cm"], [cmp, "cmp"], [fm, "fm"], [fmp, "fmp"]]);
+  const FN_NAME = new Map([[sh, "sh"], [shp, "shp"], [sv, "sv"], [svp, "svp"], [fl, "fl"], [flp, "flp"], [of, "of"], [ct, "ct"], [ctp, "ctp"], [is, "is"], [isp, "isp"], [im, "im"], [imp, "imp"], [wd, "wd"], [wdp, "wdp"], [so, "so"], [sop, "sop"], [cm, "cm"], [cmp, "cmp"], [fm, "fm"], [fmp, "fmp"]]);
   const keysOf = (s) => s.trim().split(/\s+/);
   // L(fn, "A B C", wrap) -> array of wrap(fn(key), key)
   const L = (fn, keys, wrap) => keysOf(keys).map((k) => (wrap ? wrap(fn(k), k) : fn(k)));
@@ -773,48 +774,51 @@
     }
     return h("div.lx-corebox.lx-local", parts);
   }
+  function friendRow(mark, name, status, ...rest) {
+    return h("div.lx-srvrow", mark, h("div.lx-grow", h("div.lx-srvrow-n", name), h("div.lx-row-s", status)), rest);
+  }
   function friendsSection(ctx) {
     const st = ctx.state.friends;
-    const head = h("div.lx-hostsec-h", ic("users"), h("div.lx-grow", h("div.lx-hostsec-t", fl("Title")), h("div.lx-hostsec-s", fl("Hint"))),
-      st === "refreshing" ? h("span.lx-muted", spinner(), " ", fl("Refreshing")) : gbtn(cm("Refresh"), null, "refresh"), btn(fl("AddFriend"), { icon: "plus", on: () => ctx.open("addFriend") }));
-    const parts = [head];
-    if (st === "error") { parts.push(h("div", { style: { padding: "4px 18px" } }, note([h("b", fl("OpenFailed")), h("div", tx("database is locked"))], "err", btn(cm("TryAgain"), { sm: true })))); return h("div.lx-hostsec", parts) }
-    if (st === "linkWaiting") parts.push(h("div", { style: { padding: "14px 18px" } }, h("div.lx-caps", fl("LinksTitle")),
-      h("div.lx-srvrow", { style: { padding: "8px 0" } }, ic("link"), h("div.lx-grow", h("div.lx-mono", tx("https://connect.lodestone.cc/f/9fK2\u2026")), h("div.lx-row-s", fl("LinkWaiting", { time: "Tomorrow at 14:05" }))), btn(cm("Copy"), { sm: true, icon: "copy" }), btn(fl("CheckAnswers"), { sm: true }), gbtn(fl("CancelLink")))));
-    if (st === "reply") parts.push(h("div", { style: { padding: "14px 18px" } },
-      h("div.lx-scard", h("b", fl("ReplyFrom", { name: "Alex" })), h("div.lx-mono", fl("SafetyCode", { code: "P4XN-7TQE-K2MW-9RBD" })), h("div.lx-muted", fl("PlaysAs", { name: "AlexCrafts" })), note(fl("SameNameAs", { names: "Alex" }), "warn"), h("div.lx-muted", flp("AnsweredTimes", { count: 2 })),
-        h("div", { style: { display: "flex", gap: "8px" } }, pbtn(fl("Accept")), btn(fl("Ignore"))))));
-    // no Microsoft account: asked for a name
-    if (st === "noName") parts.push(h("div.lx-srvrow", ic("user"), h("div.lx-grow", h("div.lx-muted", fl("You")), h("div.lx-muted", fl("NoNameYet"))), btn(fl("ChooseName"), { sm: true, on: () => ctx.open("friendName") })));
-    // signed in with Microsoft: the Minecraft name, without asking
-    if (st === "empty") parts.push(h("div.lx-srvrow", ic("user"), h("div.lx-grow", h("div", h("span.lx-muted", { style: { fontSize: "12.5px" } }, fl("You")), " ", h("b", tx("Lodestoner")), " ", h("span.lx-muted", fl("MinecraftNameNote")))), gbtn(fl("EditName"), () => ctx.open("friendName"))));
-    if (st === "noName" || st === "empty") parts.push(h("div.lx-srvrow", h("div.lx-grow.lx-muted", fl("NoFriendsYet"))));
-    else {
-      parts.push(h("div.lx-srvrow", ic("user"), h("div.lx-grow", h("div", h("span.lx-muted", { style: { fontSize: "12.5px" } }, fl("You")), " ", h("b", tx("Peter"))), h("div.lx-mono.lx-muted", fl("YourSafetyCode", { code: "K7Q2-M9XD-4TRW-H3BE" }))),
-        gbtn(fl("EditName"), () => ctx.open("friendName")), btn(fl("Retire"), { kind: "d", sm: true, on: () => ctx.open("retire") })),
-        h("div.lx-srvrow", { style: { paddingLeft: "44px" } }, ic("server"), h("div.lx-grow.lx-muted", fl("SharingFrom", { core: "Peter's PC" })), gbtn(fl("RetireCore"), () => ctx.open("retireCore"))));
-      if (st === "list" || st === "play" || st === "share" || st === "compare") parts.push(...friendRows(ctx, st));
-      if (st === "list") parts.push(h("div", { style: { padding: "4px 18px 10px" } }, note(fl("RefreshProblem", { error: "Sam: timed out" }), "warn")));
-    }
+    const end = [st === "refreshing" ? spinner() : iconBtn("refresh"), iconBtn("gear", () => ctx.open("friendSettings"))];
+    const link = gbtn(fl("FriendLink"), () => ctx.open("addFriend"), "link");
+    // the top row: a field once friends by Minecraft name is on
+    const top = st === "off" ? [h("div.lx-grow.lx-muted", of("OffBody")), link, pbtn(of("TurnOn"), () => ctx.set("friends", "list"))]
+      : st === "offline" ? [h("div.lx-grow.lx-muted", of("NeedsMicrosoft")), btn(fl("AddFriend"), { icon: "plus", on: () => ctx.open("addFriend") })]
+      : [h("div.lx-grow", field(null, of("NamePlaceholder"), { err: st === "addErrors" })), btn(cm("Add")), link];
+    const parts = [h("div.lx-srvrow", top, end)];
+    const said = (...kids) => h("div", { style: { padding: "4px 18px 10px" } }, kids);
+    if (st === "error") { parts.push(said(note([h("b", fl("OpenFailed")), h("div", tx("database is locked"))], "err", btn(cm("TryAgain"), { sm: true })))); return h("div.lx-hostsec", parts) }
+    if (st === "connecting") parts.push(said(h("div.lx-muted", of("Connecting")), h("div.lx-muted", of("Reconnecting")), h("div", { style: { color: "#ff8a8a" } }, of("Failed", { error: "connection reset" }))));
+    if (st === "addErrors") parts.push(said(h("div", of("NoSuchPlayer", { name: "Sammmy" })), h("div", of("NoAccount", { name: "Sam_Builds" })), h("div", of("InviteNoAccount", { name: "Sam_Builds" })), h("div", of("Yourself")), h("div", of("YouBlocked", { name: "Griefer99" })), h("div", of("ActionFailed", { error: "timed out" }))));
+    if (st === "empty" || st === "off" || st === "offline") parts.push(h("div.lx-srvrow", h("div.lx-grow.lx-muted", { style: { textAlign: "center" } }, fl("NoFriendsYet"))));
+    else parts.push(...friendRows(ctx, st));
     return h("div.lx-hostsec", parts);
   }
   function friendRows(ctx, st) {
-    const fmenu = (n) => h("div", { style: { position: "relative" } }, iconBtn("dots", toggleMenu("friend-" + n)), ui.menu === "friend-" + n ? menu([
-      { label: fl("CompareCodes"), icon: "shield", on: () => { ui.menu = null; ctx.open("verify") } }, { label: cm("Rename"), icon: "pencil", on: () => { ui.menu = null; ctx.open("renameFriend") } },
-      { label: n === "Jo" ? fl("StopHiding") : fl("HideFromThem"), icon: "eye" }, "-", { label: fl("RemoveFriend"), icon: "trash", danger: true, on: () => { ui.menu = null; ctx.open("removeFriend") } }], "lx-rmenu") : null);
-    return [
-      h("div.lx-srvrow", dot("on"), h("div.lx-grow", h("div.lx-srvrow-n", tx("Alex"), badge(fl("Verified"), "green")), h("div.lx-row-s", fl("CoreOnline"), " ", tx("Alex's PC"), " ", tx("Alex's laptop"))), gbtn(fl("ShowServers")), fmenu("Alex")),
-      h("div", { style: { padding: "6px 18px 12px 46px", background: "var(--g875)" } }, h("div.lx-caps", { style: { margin: "4px 0" } }, fl("Servers")),
-        h("div.lx-srvrow", { style: { padding: "6px 0" } }, h("span.lx-grow", tx("Alex's PC"), " ", badge(fl("CoreOnline"), "green")), null),
+    const fmenu = (n, more = {}) => h("div", { style: { position: "relative" } }, iconBtn("dots", toggleMenu("friend-" + n)), ui.menu === "friend-" + n ? menu([
+      more.request ? { label: of("RequestTo", { name: n }), icon: "user" } : null,
+      { label: more.verified ? [fl("CompareCodes"), " ", h("span.lx-muted", fl("Verified"))] : fl("CompareCodes"), icon: "shield", on: () => { ui.menu = null; ctx.open("verify") } }, { label: cm("Rename"), icon: "pencil", on: () => { ui.menu = null; ctx.open("renameFriend") } },
+      { label: more.hidden ? fl("StopHiding") : fl("HideFromThem"), icon: "eye" }, { label: fl("RemoveFriend"), icon: "trash", danger: true, on: () => { ui.menu = null; ctx.open("removeFriend") } },
+      { label: of("Block"), icon: "x", danger: true }].filter(Boolean), "lx-rmenu") : null);
+    const rows = [];
+    if (st === "reply") rows.push(
+      friendRow(ic("user"), [tx("Alex"), " ", h("span.lx-muted", fl("SaysPlaysAs", { name: "AlexCrafts" }))], [h("div", fl("ReplyFrom")), h("div", fl("SafetyCodeIs", { code: "P4XN-7TQE-K2MW-9RBD" }))], gbtn(fl("Ignore")), pbtn(fl("Accept"))),
+      h("div", { style: { padding: "0 18px 12px" } }, note(flp("AnsweredTimes", { count: 2 }), "warn"), h("div", { style: { color: "var(--yellow)" } }, fl("SameName", { names: "Alex" }))));
+    rows.push(friendRow(ic("user"), tx("RobinHood_7"), of("WantsToBeFriends"), gbtn(of("Decline")), pbtn(of("Accept"))),
+      friendRow(dot("on"), tx("Alex"), [of("Online"), sep(), tx("Alex's PC")], gbtn(fl("Servers")), fmenu("Alex", { verified: true })),
+      h("div", { style: { padding: "6px 18px 12px 46px", background: "var(--g875)" } },
         h("div.lx-srvrow", { style: { padding: "6px 0" } }, dot("on"), h("div.lx-grow", h("div", tx("Creative build")), h("div.lx-row-s", tx("1.21.4"), sep(), svp("Players", { count: 3 }))), pbtn(sv("Play"), () => ctx.open("joinFriend"))),
-        h("div.lx-srvrow", { style: { padding: "6px 0" } }, h("span.lx-grow", tx("Alex's laptop"), " ", badge(fl("CoreOffline")))),
+        h("div.lx-srvrow", { style: { padding: "6px 0" } }, dot("on"), h("div.lx-grow", h("div", tx("Alex - Island "), badge(fl("OpenNow"), "green")), h("div.lx-row-s", fl("LanNeedsMicrosoft"), " ", fl("LanModded"))), pbtn(sv("Play"), () => ctx.open("joinFriend"))),
         h("div.lx-muted", { style: { fontSize: "13px" } }, fl("LoadingServers")), h("div.lx-muted", { style: { fontSize: "13px" } }, fl("NoServersShared")), h("div.lx-muted", { style: { fontSize: "13px", color: "#ff8a8a" } }, fl("ServersFailed", { error: "connection reset" }))),
-      h("div.lx-srvrow", dot("off"), h("div.lx-grow", h("div.lx-srvrow-n", tx("Sammy"), badge(fl("NotVerified"))), h("div.lx-row-s", fl("TheirName", { name: "Sam" }), sep(), fl("NotSharingNow"))), btn(fl("CompareCodes"), { sm: true, on: () => ctx.open("verify") }), fmenu("Sam")),
-      h("div.lx-srvrow", dot("off"), h("div.lx-grow", h("div.lx-srvrow-n", tx("Robin")), h("div.lx-row-s", fl("WaitingToConfirm"))), fmenu("Robin")),
-      h("div.lx-srvrow", dot("off"), h("div.lx-grow", h("div.lx-srvrow-n", tx("Jo"), badge(fl("Hidden"))), h("div.lx-row-s", fl("SharesNothing"))), fmenu("Jo")),
-      h("div.lx-srvrow", dot("off"), h("div.lx-grow", h("div.lx-srvrow-n", tx("Alex"), badge(fl("NotVerified"))), h("div.lx-row-s", { style: { color: "var(--yellow)" } }, fl("SameNameTag"), " ", tx("Alex"), " ", fl("NameLikeBody"))), fmenu("Alex2")),
-      h("div.lx-srvrow", dot("off"), h("div.lx-grow", h("div.lx-srvrow-n", tx("Kim"), badge(fl("Retired"), "red"))), fmenu("Kim")),
-    ];
+      friendRow(dot("on"), tx("Lou"), fl("LanOpenStatus"), gbtn(fl("Servers")), fmenu("Lou")),
+      friendRow(dot("off"), [tx("Sammy"), " ", h("span.lx-muted", tx("Sam"))], fl("NotSharingNow"), fmenu("Sam", { request: true })),
+      friendRow(dot("off"), tx("Robin"), fl("WaitingToConfirm"), fmenu("Robin")),
+      friendRow(dot("off"), tx("Jo"), [of("Offline"), sep(), fl("Hidden")], fmenu("Jo", { hidden: true })),
+      friendRow(dot("off"), tx("Kim"), fl("Retired"), fmenu("Kim")),
+      friendRow(ic("user"), tx("JoJo"), of("Waiting"), gbtn(of("CancelRequest"))));
+    if (st === "linkWaiting") rows.push(friendRow(ic("link"), fl("FriendLink"), fl("LinkExpires", { time: "Tomorrow at 14:05" }), gbtn(fl("CancelLink"))));
+    if (st === "list") rows.push(h("div", { style: { padding: "4px 18px 10px" } }, note([h("b", fl("RefreshProblem")), h("div", tx("Sam: timed out"))], "warn")));
+    return rows;
   }
   function hostPage(ctx) {
     const S = ctx.state;
@@ -1250,8 +1254,8 @@
     const st = ctx.state.addFriend;
     const errs = { notLink: "NotAFriendLink", paste: "PasteFirst", other: "OtherService", already: "AlreadyFriends", needName: "NeedNameFirst" };
     // uses: fl("NotAFriendLink") fl("PasteFirst") fl("OtherService") fl("AlreadyFriends") fl("NeedNameFirst")
-    if (st === "preview" || st === "added") return dialog(ctx, fl("AddTitle"), [h("b", fl("PreviewFrom", { name: "Alex" })), h("div.lx-muted", fl("PlaysAs", { name: "AlexCrafts" })), h("div.lx-mono", fl("SafetyCode", { code: "P4XN-7TQE-K2MW-9RBD" })), h("p.lx-muted", fl("PreviewCompare", { name: "Alex" })), st === "added" ? note(fl("Added", { name: "Alex" }), "ok") : null],
-      [pbtn(fl("AddFriend"), () => ctx.set("addFriend", "added")), btn(cm("Cancel"), { on: () => ctx.close() })]);
+    if (st === "preview" || st === "added") return dialog(ctx, fl("AddTitle"), [h("b", fl("PreviewFrom")), h("b", tx("Alex")), h("div.lx-muted", fl("SaysPlaysAs", { name: "AlexCrafts" })), h("div.lx-scard", h("div.lx-muted", fl("TheirCode")), h("div.lx-mono", tx("P4XN-7TQE-K2MW-9RBD"))), h("p.lx-muted", fl("PreviewCompare")), st === "added" ? note(fl("Added"), "ok") : null],
+      [pbtn(cm("Add"), () => ctx.set("addFriend", "added")), btn(cm("Cancel"), { on: () => ctx.close() })]);
     return dialog(ctx, fl("AddTitle"), [
       h("b", fl("SendLinkTitle")), h("p.lx-muted", fl("SendLinkBody")),
       st === "made" ? [h("div.lx-tbar", h("div.lx-grow", field("https://connect.lodestone.cc/f/9fK2xQ7\u2026", null, { cls: "lx-mono" })), btn(cm("Copy"), { icon: "copy" })), h("div.lx-muted", fl("LinkWorksOnce"))] : h("div", pbtn(fl("MakeLink"), () => ctx.set("addFriend", "made"))),
@@ -1261,13 +1265,20 @@
     ], [btn(cm("Close"), { on: () => ctx.close() })]);
   }
   const DIALOG_SIMPLE = {
+    friendSettings: (ctx) => { const row = (t, s, ...end) => h("div.lx-row", h("div.lx-grow", h("div", t), h("div.lx-row-s", s)), end); return dialog(ctx, of("SettingsTitle"), [
+      h("div.lx-scard", h("div.lx-muted", fl("YourSafetyCode")), h("div.lx-mono", { style: { fontSize: "18px" } }, tx("K7Q2-M9XD-4TRW-H3BE"))),
+      card([row(fl("NameTitle"), tx("Peter"), gbtn(cm("Edit"), () => ctx.open("friendName"))), row(fl("ShareLan"), fl("ShareLanBody"), toggle(false)),
+        row(tx("Peter's PC"), fl("SharingFrom"), gbtn(fl("RetireCore"), () => ctx.open("retireCore"))), row(tx("Griefer99"), of("Blocked"), gbtn(of("Unblock"))),
+        row(of("Title"), of("OnBody"), gbtn(of("TurnOff"))), row(of("Title"), of("TurnOffBody"), btn(of("KeepFriends"), { sm: true }), btn(of("DeleteFriends"), { kind: "d", sm: true })),
+        row(fl("Retire"), fl("RetireHint"), btn(fl("RetireCore"), { kind: "d", sm: true, on: () => ctx.open("retire") }))])],
+      [btn(cm("Done"), { on: () => ctx.close() })]) },
     friendName: (ctx) => dialog(ctx, fl("NameTitle"), [h("p.lx-muted", fl("NameBody")), field(null, fl("NamePlaceholder")), ctx.state.addFriend === "needName" ? h("div", { style: { color: "#ff8a8a" } }, fl("NameEmpty")) : null], [pbtn(cm("Save"), () => ctx.close()), gbtn(fl("UseMinecraftName"), () => ctx.close()), btn(cm("Cancel"), { on: () => ctx.close() })], { narrow: true }),
-    verify: (ctx) => dialog(ctx, fl("VerifyTitle", { name: "Sammy" }), [h("p.lx-muted", fl("VerifyBody", { name: "Sammy" })), h("div.lx-grid2", h("div.lx-scard", h("div.lx-muted", fl("YourCode")), h("div.lx-mono", { style: { fontSize: "18px" } }, tx("K7Q2-M9XD-4TRW-H3BE"))), h("div.lx-scard", h("div.lx-muted", fl("TheirCode", { name: "Sammy" })), h("div.lx-mono", { style: { fontSize: "18px" } }, tx("P4XN-7TQE-K2MW-9RBD"))))],
+    verify: (ctx) => dialog(ctx, fl("VerifyTitle"), [h("p.lx-muted", fl("VerifyBody")), h("div.lx-grid2", h("div.lx-scard", h("div.lx-muted", fl("YourCode")), h("div.lx-mono", { style: { fontSize: "18px" } }, tx("K7Q2-M9XD-4TRW-H3BE"))), h("div.lx-scard", h("div.lx-muted", fl("TheirCode")), h("div.lx-mono", { style: { fontSize: "18px" } }, tx("P4XN-7TQE-K2MW-9RBD"))))],
       [pbtn(fl("CodesMatch"), () => ctx.close()), btn(cm("Cancel"), { on: () => ctx.close() })]),
-    renameFriend: (ctx) => dialog(ctx, fl("RenameTitle", { name: "Sammy" }), [h("p.lx-muted", fl("RenameBody", { name: "Sam" })), field("Sammy", fl("NicknamePlaceholder"))], [pbtn(cm("Save"), () => ctx.close()), gbtn(fl("UseTheirName")), btn(cm("Cancel"), { on: () => ctx.close() })], { narrow: true }),
+    renameFriend: (ctx) => dialog(ctx, fl("RenameTitle"), [h("p.lx-muted", fl("RenameBody")), field("Sammy", fl("NicknamePlaceholder"))], [pbtn(cm("Save"), () => ctx.close()), gbtn(fl("UseTheirName")), btn(cm("Cancel"), { on: () => ctx.close() })], { narrow: true }),
     retire: (ctx) => dialog(ctx, fl("RetireTitle"), [h("p", fl("RetireBody")), note(fl("RetireWarning"), "warn"), check(fl("RetireUnderstood"))], [dbtn(fl("RetireConfirm")), btn(cm("Cancel"), { on: () => ctx.close() })], { narrow: true }),
-    retireCore: (ctx) => dialog(ctx, fl("RetireCoreTitle", { name: "Peter's PC" }), [h("p", fl("RetireCoreBody", { name: "Peter's PC" })), note(fl("RetireCoreWarning"), "warn")], [dbtn(fl("RetireCoreConfirm")), btn(cm("Cancel"), { on: () => ctx.close() })], { narrow: true }),
-    removeFriend: (ctx) => confirmDlg(ctx, fl("RemoveTitle", { name: "Sammy" }), h("p", fl("RemoveBody")), fl("RemoveFriend"), { danger: true }),
+    retireCore: (ctx) => dialog(ctx, fl("RetireCoreTitle"), [h("p", fl("RetireCoreBody")), note(fl("RetireCoreWarning"), "warn")], [dbtn(fl("RetireCoreConfirm")), btn(cm("Cancel"), { on: () => ctx.close() })], { narrow: true }),
+    removeFriend: (ctx) => confirmDlg(ctx, fl("RemoveTitle"), h("p", fl("RemoveBody")), fl("RemoveFriend"), { danger: true }),
     offlineAccount: (ctx) => dialog(ctx, sh("AddOfflineAccount"), [h("p.lx-muted", sh("OfflineDialogBody")), h("div.lx-flabel", sh("Username")), field(null, tx("Dev_Steve")), h("div.lx-muted", { style: { fontSize: "13.5px" } }, sh("UsernameRule")), h("div.lx-muted", { style: { fontSize: "13.5px" } }, sh("OfflineNote"))],
       [pbtn(sh("AddAccount"), () => ctx.close()), btn(cm("Cancel"), { on: () => ctx.close() })], { narrow: true }),
     removeAccount: (ctx) => confirmDlg(ctx, sh("RemoveAccountTitle", { name: "Lodestoner" }), h("p", sh("RemoveAccountBody", { keychain: "Keychain" })), sh("RemoveAccount"), { danger: true }),
@@ -1484,7 +1495,7 @@
         ...L(sv, "CoreSignedOut CoreForbidden CoreNotFound CoreTooOld CoreTooManyRequests", (el) => te(null, el)), te(null, sv("CoreAnswered", { status: 500, message: "internal error" })), te(null, sv("CoreInvalidReply", { detail: "expected JSON" }))]),
       mgroup(sv("OnYourNetwork"), null, [tl(sv("LanNoneWindows")), tl(sv("LanNoneOther"))]),
       mgroup(sv("FriendsTitle"), null, [te(null, sv("FriendLinkMissing")), te(null, sv("FriendRemoved", { link: "https://connect.lodestone.cc/j/\u2026" })), te(sv("FriendsReadFailed"), tx("\u2026")), te(sv("FriendsSaveFailed"), tx("\u2026"))]),
-      mgroup(fl("Title"), null, [te(fl("ActionFailed"), tx("\u2026"))]),
+      mgroup(sh("Friends"), null, [te(fl("ActionFailed"), tx("\u2026"))]),
     ]],
     worlds: ["Messages \u203a Worlds", () => [
       mgroup(wd("Worlds"), null, [tl(wd("StopGameFirst"), "warn"), tl(wd("WaitForTask"), "warn"), tl(wd("Cancelled")),
@@ -1574,7 +1585,7 @@
     modpack: ST("Modpack (instance)", "update checking upToDate offline"),
     linkedCore: ST("Linked server's core", "present removed"),
     localCore: ST("Local core", "claimed unclaimed direct claimFailed scanning none"),
-    friends: ST("Friend list", "noName linkWaiting reply pending compare share play list empty refreshing error"),
+    friends: ST("Friend list", "list reply linkWaiting refreshing empty off offline connecting addErrors error"),
     friendServers: ST("Friends' servers", "none some"),
     otherCores: ST("Other cores", "some signedIn certificate certChanged notListed noPublic noVisible busy portTaken none"),
     lan: ST("On your network", "found looking none failed"),
@@ -1677,6 +1688,7 @@
   R.joinLan = dlg("Join a LAN world", DIALOG_SIMPLE.joinLan, "Lodestone Host dialogs");
   R.joinFriend = dlg("Join a friend's server", joinFriendDialog, "Lodestone Host dialogs");
   R.addFriend = dlg("Add a friend / friend link", addFriendDialog, "Lodestone Host dialogs");
+  R.friendSettings = dlg("Friend settings", DIALOG_SIMPLE.friendSettings, "Lodestone Host dialogs");
   R.friendName = dlg("Your name", DIALOG_SIMPLE.friendName, "Lodestone Host dialogs");
   R.verify = dlg("Compare safety codes", DIALOG_SIMPLE.verify, "Lodestone Host dialogs");
   R.renameFriend = dlg("Rename a friend", DIALOG_SIMPLE.renameFriend, "Lodestone Host dialogs");

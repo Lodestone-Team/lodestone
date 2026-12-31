@@ -148,7 +148,11 @@ fn strip(
             gpui::hsla(0., 0., 1., 0.35),
         )
     } else {
-        (ink::faint().into(), ink::text().into(), ink::border().into())
+        (
+            ink::faint().into(),
+            ink::text().into(),
+            ink::border().into(),
+        )
     };
     div()
         .id(id.clone())

@@ -107,7 +107,9 @@ pub const SCENES: &[&str] = &[
     "servers-friend-list-lan",
     "servers-friend-list-lan-off",
     "servers-friend-list-online",
+    "servers-friend-list-online-menu",
     "servers-friend-list-online-turn-off",
+    "servers-friend-list-settings",
 ];
 
 /// Made-up fingerprints.
