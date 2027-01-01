@@ -71,15 +71,8 @@ export const SelectedInstanceInfo = ({
         <div className="text-small leading-snug font-bold text-gray-faded/30 uppercase light:text-ink-muted">
           {t('shell.nav.selectedInstance')}
         </div>
-        <div className="mt-2 flex h-[17.625rem] justify-center rounded-md border border-dashed text-center text-gray-faded/30 light:border-line-strong light:text-ink-muted">
-          <div className="mt-20 w-[5.5rem] min-w-min">
-            <div className="text-h1">
-              <FontAwesomeIcon icon={faExpand} />
-            </div>
-            <div className="mt-2 text-medium font-bold">
-              {t('shell.nav.noSelection')}
-            </div>
-          </div>
+        <div className="mt-2 rounded-md border border-dashed border-gray-faded/30 px-3 py-4 text-small font-medium text-white/50 light:border-line-strong light:text-ink-muted">
+          {t('shell.nav.noSelection')}
         </div>
       </div>
     );

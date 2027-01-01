@@ -306,21 +306,15 @@ impl CmdArgSetting {
             CmdArgSetting::MinRam(_) => "Minimum RAM",
             CmdArgSetting::MaxRam(_) => "Maximum RAM",
             CmdArgSetting::JavaCmd(_) => "Java command",
-            CmdArgSetting::Args(_) => "Command line arguments",
+            CmdArgSetting::Args(_) => "Java arguments",
         }
     }
     pub fn get_description(&self) -> &'static str {
         match self {
-            CmdArgSetting::MinRam(_) => {
-                "The minimum amount of RAM to allocate to the server, in MB"
-            }
-            CmdArgSetting::MaxRam(_) => {
-                "The maximum amount of RAM to allocate to the server, in MB"
-            }
-            CmdArgSetting::JavaCmd(_) => "The command to use to run the java executable",
-            CmdArgSetting::Args(_) => {
-                "The command line arguments to pass to Java. Use quotes for arguments that contain spaces"
-            }
+            CmdArgSetting::MinRam(_) => "In MB",
+            CmdArgSetting::MaxRam(_) => "In MB",
+            CmdArgSetting::JavaCmd(_) => "The Java this server runs with",
+            CmdArgSetting::Args(_) => "Passed to Java. Put quotes around arguments with spaces",
         }
     }
 }

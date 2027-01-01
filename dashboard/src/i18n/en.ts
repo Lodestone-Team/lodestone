@@ -239,7 +239,7 @@ export const en = {
   'shell.nav.integrations': 'Integrations',
   /** caption over the selected server and its tabs (shown in capitals) */
   'shell.nav.selectedInstance': 'Selected instance',
-  'shell.nav.noSelection': 'Any selected server will appear here',
+  'shell.nav.noSelection': 'The selected server shows here',
   'shell.nav.loadingServers': 'Loading servers',
   'shell.nav.logInToView': 'Log in to view your servers.',
   'shell.nav.newServer': 'New server…',
@@ -692,13 +692,11 @@ export const en = {
   'server.tab.console': 'Console',
   'server.tab.files': 'Files',
   'server.tab.mods': 'Mods',
-  'server.tab.logs': 'Event Logs',
 
   // InstanceTabs
   'server.notFound': 'Server not found',
   /** {path} is the part of the URL naming a tab that doesn't exist */
   'server.tabNotFound': '{path} not found',
-  'server.logs.comingSoon': 'Coming soon to a dashboard near you!',
 
   // InstanceOverview
   'server.overview.pageTitle': 'Server Overview',
@@ -720,7 +718,8 @@ export const en = {
   'server.details.folder': 'Folder',
 
   // InstancePerformance: CPU and memory graphs
-  'server.performance.title': 'Server Monitors',
+  'server.performance.title': 'Performance',
+  'server.performance.stopped': 'Shows while the server runs.',
   'server.performance.loadingGraph': 'Loading the graph',
   'server.performance.cpuUsage': 'CPU Usage',
   'server.performance.memoryUsage': 'Memory Usage',
@@ -736,10 +735,9 @@ export const en = {
   'server.graph.tooltipTime': '{time}:',
 
   // InstancePlayerList
-  'server.players.title': 'Player List',
-  'server.players.lead': 'All players that are currently online',
-  /** the sort button above the list, in capitals */
-  'server.players.sortByName': 'NAME',
+  'server.players.title': 'Players',
+  /** the sort button above the list */
+  'server.players.sortByName': 'Name',
   'server.players.avatarAlt': 'Avatar of {name}',
   'server.players.linkedUser':
     'The Lodestone user who linked this Minecraft account',

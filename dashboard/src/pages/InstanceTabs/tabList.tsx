@@ -3,7 +3,6 @@ import {
   faChartLine,
   faCog,
   faFolder,
-  faInbox,
   faPuzzlePiece,
   faServer,
 } from '@fortawesome/free-solid-svg-icons';
@@ -16,7 +15,7 @@ import type { MessageKey } from 'i18n';
 // loading of InstanceTabs.
 
 export type InstanceTabPath =
-  'overview' | 'settings' | 'console' | 'files' | 'mods' | 'logs';
+  'overview' | 'settings' | 'console' | 'files' | 'mods';
 
 /** a tab's name, a message without placeholders */
 export type TabTitleKey = Extract<MessageKey, `server.tab.${string}`>;
@@ -70,12 +69,5 @@ export const tabs: InstanceTabInfo[] = [
     path: 'mods',
     width: 'max-w-4xl',
     icon: <FontAwesomeIcon icon={faPuzzlePiece} />,
-  },
-  {
-    titleKey: 'server.tab.logs',
-    displayTitleKey: 'server.tab.logs',
-    path: 'logs',
-    width: 'max-w-4xl',
-    icon: <FontAwesomeIcon icon={faInbox} />,
   },
 ];

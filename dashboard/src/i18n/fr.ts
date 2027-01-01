@@ -193,7 +193,7 @@ export const fr: Messages = {
   'shell.nav.allInstances': 'Toutes les instances',
   'shell.nav.integrations': 'Intégrations',
   'shell.nav.selectedInstance': 'Instance sélectionnée',
-  'shell.nav.noSelection': 'Le serveur sélectionné apparaîtra ici',
+  'shell.nav.noSelection': 'Le serveur sélectionné s’affiche ici',
   'shell.nav.loadingServers': 'Chargement des serveurs',
   'shell.nav.logInToView': 'Connectez-vous pour voir vos serveurs.',
   'shell.nav.newServer': 'Nouveau serveur…',
@@ -600,12 +600,10 @@ export const fr: Messages = {
   'server.tab.console': 'Console',
   'server.tab.files': 'Fichiers',
   'server.tab.mods': 'Mods',
-  'server.tab.logs': 'Journal d’événements',
 
   // InstanceTabs
   'server.notFound': 'Serveur introuvable',
   'server.tabNotFound': '{path} introuvable',
-  'server.logs.comingSoon': 'Bientôt disponible dans votre tableau de bord !',
 
   // InstanceOverview
   'server.overview.pageTitle': 'Vue d’ensemble du serveur',
@@ -627,7 +625,8 @@ export const fr: Messages = {
   'server.details.folder': 'Dossier',
 
   // InstancePerformance
-  'server.performance.title': 'Surveillance du serveur',
+  'server.performance.title': 'Performances',
+  'server.performance.stopped': 'S’affichent pendant que le serveur tourne.',
   'server.performance.loadingGraph': 'Chargement du graphique',
   'server.performance.cpuUsage': 'Utilisation du CPU',
   'server.performance.memoryUsage': 'Utilisation de la mémoire',
@@ -639,9 +638,8 @@ export const fr: Messages = {
   'server.graph.tooltipTime': '{time} :',
 
   // InstancePlayerList
-  'server.players.title': 'Liste des joueurs',
-  'server.players.lead': 'Tous les joueurs actuellement en ligne',
-  'server.players.sortByName': 'NOM',
+  'server.players.title': 'Joueurs',
+  'server.players.sortByName': 'Nom',
   'server.players.avatarAlt': 'Avatar de {name}',
   'server.players.linkedUser':
     'L’utilisateur Lodestone qui a associé ce compte Minecraft',

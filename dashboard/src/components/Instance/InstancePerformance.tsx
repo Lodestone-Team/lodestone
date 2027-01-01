@@ -34,12 +34,30 @@ export default function InstancePerformance() {
   const latestSample = performanceBuffer.at(-1);
   const { color, backgroundColor } = graphColors[useResolvedTheme()];
   // no report yet from a running instance: the graph area is a placeholder
-  // (a stopped instance may send none, so its empty graph shows as before)
   const waitingForData =
     counter < 0 &&
     (instance.state === 'Running' || instance.state === 'Starting');
+  // stopped, with nothing measured: a line of text says more than empty graphs
+  const nothingToShow =
+    !performanceBuffer.some(
+      (p) => p.cpu_usage !== null || p.memory_usage !== null
+    ) &&
+    (instance.state === 'Stopped' || instance.state === 'Error');
   const oneDecimal = (value: number) =>
     formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+  if (nothingToShow) {
+    return (
+      <div>
+        <h2 className="text-h2 font-extrabold tracking-medium">
+          {t('server.performance.title')}
+        </h2>
+        <p className="mt-2 text-medium text-white/50">
+          {t('server.performance.stopped')}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div>

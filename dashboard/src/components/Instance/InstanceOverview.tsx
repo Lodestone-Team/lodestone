@@ -79,27 +79,25 @@ const InstanceOverview = () => {
   };
 
   return (
-    <>
+    <div className="@container flex w-full flex-col gap-10">
       <div
         className="@container relative flex h-full w-full max-w-2xl flex-col justify-center"
         key={uuid}
       >
         {/* main content container */}
         <div className="flex w-full grow flex-col items-stretch gap-2">
-          <div className="flex w-full min-w-0 flex-row items-center gap-4">
+          <div className="flex w-full min-w-0 flex-row items-center gap-3">
+            <GameIcon
+              game_type={instance.game_type}
+              icon_url={instance.icon_url}
+              className="h-8 w-8 flex-none"
+            />
             <EditableTextfield
               initialText={instance.name}
               type={'heading'}
               onSubmit={setInstanceName}
               placeholder={t('server.overview.noName')}
               containerClassName="min-w-0"
-            />
-          </div>
-          <div className="-mt-2 flex flex-row flex-wrap items-center gap-2">
-            <GameIcon
-              game_type={instance.game_type}
-              icon_url={instance.icon_url}
-              className="h-6 w-6"
             />
             <StatusBadge tone={stateTone(instance.state)}>
               {t(`common.state.${instance.state}`)}
@@ -158,7 +156,7 @@ const InstanceOverview = () => {
       <InstancePerformance />
       <InstancePlayerList />
       <InstanceDetails instance={instance} />
-    </>
+    </div>
   );
 };
 

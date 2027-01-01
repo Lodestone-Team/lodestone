@@ -33,7 +33,7 @@ const Home = () => {
 
   return (
     // used to possibly center the content
-    <div className="relative flex flex-col items-center justify-center overflow-auto text-gray-faded/30 light:text-ink-muted">
+    <div className="relative flex flex-col items-center justify-center overflow-auto text-white/50 light:text-ink-muted">
       <div className="flex h-28 w-28 items-center justify-center rounded-full border border-dashed border-gray-faded/30 align-middle">
         <img
           src={asset('/assets/placeholder-cube.png')}
@@ -42,8 +42,8 @@ const Home = () => {
           style={{ imageRendering: 'pixelated' }}
         />
       </div>
-      <div className="mt-4 text-h2 font-extrabold">{t('shell.home.title')}</div>
-      <div className="text-medium font-bold">{t('shell.home.subtitle')}</div>
+      <div className="mt-4 text-h2 font-extrabold text-gray-300">{t('shell.home.title')}</div>
+      <div className="text-medium font-medium">{t('shell.home.subtitle')}</div>
       {userLoggedIn && (
         <div className="mt-5" {...preloadCreateInstanceProps}>
           <Button

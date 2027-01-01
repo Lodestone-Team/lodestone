@@ -183,7 +183,7 @@ export const zhHans: Messages = {
   'shell.nav.allInstances': '所有实例',
   'shell.nav.integrations': '集成',
   'shell.nav.selectedInstance': '已选实例',
-  'shell.nav.noSelection': '选中的服务器将显示在这里',
+  'shell.nav.noSelection': '所选服务器会显示在这里',
   'shell.nav.loadingServers': '正在加载服务器',
   'shell.nav.logInToView': '登录以查看你的服务器。',
   'shell.nav.newServer': '新建服务器…',
@@ -546,12 +546,10 @@ export const zhHans: Messages = {
   'server.tab.console': '控制台',
   'server.tab.files': '文件',
   'server.tab.mods': '模组',
-  'server.tab.logs': '事件日志',
 
   // InstanceTabs
   'server.notFound': '找不到服务器',
   'server.tabNotFound': '找不到 {path}',
-  'server.logs.comingSoon': '即将推出，敬请期待！',
 
   // InstanceOverview
   'server.overview.pageTitle': '服务器概览',
@@ -573,7 +571,8 @@ export const zhHans: Messages = {
   'server.details.folder': '文件夹',
 
   // InstancePerformance
-  'server.performance.title': '服务器监控',
+  'server.performance.title': '性能',
+  'server.performance.stopped': '服务器运行时显示。',
   'server.performance.loadingGraph': '正在加载图表',
   'server.performance.cpuUsage': 'CPU 使用率',
   'server.performance.memoryUsage': '内存使用量',
@@ -585,8 +584,7 @@ export const zhHans: Messages = {
   'server.graph.tooltipTime': '{time}：',
 
   // InstancePlayerList
-  'server.players.title': '玩家列表',
-  'server.players.lead': '当前在线的所有玩家',
+  'server.players.title': '玩家',
   'server.players.sortByName': '名称',
   'server.players.avatarAlt': '{name} 的头像',
   'server.players.linkedUser': '关联此 Minecraft 账户的 Lodestone 用户',

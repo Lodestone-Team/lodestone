@@ -693,7 +693,7 @@
     const s = st();
     const inst = sel();
     const sections = [
-      ["cmd", tx("Command Line Settings")], ["props", tx("Server Properties Settings")], ["auto", I("Automation")], ["listing", C("ListingTitle")],
+      ["cmd", tx("Java and memory")], ["props", tx("Server properties")], ["auto", I("Automation")], ["listing", C("ListingTitle")],
       ["friends", I("FriendsTitle")], ["pack", I("ResourcePack")], ["eula", I("Eula")], ["danger", I("DangerZone")],
     ];
     const cur = X.params.sec || "cmd";
@@ -707,12 +707,12 @@
       const cmdHint = s.role === "user" ? I("CommandLineOwnerOnly") : ce === "off" || ce === "locked" ? I("CommandLineReadOnly") : null;
       const ro = !!cmdHint;
       content = [
-        ssec(tx("Command Line Settings"), tx("Settings are passed to the server and Java as command line arguments"), rows(
-          srow(tx("Command line arguments"), h("span", tx("The command line arguments to pass to Java. Use quotes for arguments that contain spaces"), cmdHint ? h("div.hx-warn-t", cmdHint) : null), input("", { w: "w360", style: ro ? { opacity: ".5" } : null })),
-          srow(tx("Minimum RAM"), tx("The minimum amount of RAM to allocate to the server, in MB"), input("1024", { w: "w360" })),
-          srow(tx("Maximum RAM"), h("span", tx("The maximum amount of RAM to allocate to the server, in MB"), s.validation === "on" ? h("div.hx-err-t", I("MustBeLessThan", { max: 49152 })) : null), input("99999", { w: "w360", err: s.validation === "on" })),
-          srow(tx("Java command"), h("span", tx("The command to use to run the java executable"), cmdHint ? h("div.hx-warn-t", cmdHint) : null), input("/usr/bin/java", { w: "w360" })))),
-        ssec(tx("Server Properties Settings"), tx("All settings in the server.properties file can be configured here"), rows(
+        ssec(tx("Java and memory"), tx("How the server is started"), rows(
+          srow(tx("Java arguments"), h("span", tx("Passed to Java. Put quotes around arguments with spaces"), cmdHint ? h("div.hx-warn-t", cmdHint) : null), input("", { w: "w360", style: ro ? { opacity: ".5" } : null })),
+          srow(tx("Minimum RAM"), tx("In MB"), input("1024", { w: "w360" })),
+          srow(tx("Maximum RAM"), h("span", tx("In MB"), s.validation === "on" ? h("div.hx-err-t", I("MustBeLessThan", { max: 49152 })) : null), input("99999", { w: "w360", err: s.validation === "on" })),
+          srow(tx("Java command"), h("span", tx("The Java this server runs with"), cmdHint ? h("div.hx-warn-t", cmdHint) : null), input("/usr/bin/java", { w: "w360" })))),
+        ssec(tx("Server properties"), tx("The server.properties file"), rows(
           srow(tx("Server Port"), h("span", tx("The port the server listens on."), s.validation === "on" ? h("div.hx-err-t", I("MustBeNumber")) : null), input(s.validation === "on" ? "25a65" : "25565", { w: "w360", err: s.validation === "on" })),
           srow(tx("Message of the day"), h("span", tx("Shown in the server list."), s.validation === "on" ? h("div.hx-err-t", I("CannotBeEmpty")) : null), input("", { w: "w360", err: s.validation === "on" })),
           srow(tx("View distance"), h("span", tx("In chunks."), s.validation === "on" ? h("div.hx-err-t", I("MustBeGreaterThan", { min: 2 })) : null), input("10", { w: "w360" })),

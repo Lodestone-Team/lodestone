@@ -735,7 +735,7 @@ impl MinecraftInstance {
         let min_ram_setting = SettingManifest::new_value_with_type(
             "min_ram".to_string(),
             "Minimum RAM".to_string(),
-            "The minimum amount of RAM to allocate to the server, in MB".to_string(),
+            "In MB".to_string(),
             Some(ConfigurableValue::UnsignedInteger(1024)),
             ConfigurableValueType::UnsignedInteger {
                 min: Some(1),
@@ -749,7 +749,7 @@ impl MinecraftInstance {
         let max_ram_setting = SettingManifest::new_value_with_type(
             "max_ram".to_string(),
             "Maximum RAM".to_string(),
-            "The maximum amount of RAM to allocate to the server, in MB".to_string(),
+            "In MB".to_string(),
             Some(ConfigurableValue::UnsignedInteger(2048)),
             ConfigurableValueType::UnsignedInteger {
                 min: Some(1),
@@ -872,15 +872,15 @@ impl MinecraftInstance {
 
         let cmd_line_section_manifest = SectionManifest::new(
             CmdArgSetting::get_section_id().to_string(),
-            "Command Line Settings".to_string(),
-            "Settings are passed to the server and Java as command line arguments".to_string(),
+            "Java and memory".to_string(),
+            "How the server is started".to_string(),
             cmd_args_config_map,
         );
 
         let server_properties_section_manifest = SectionManifest::new(
             server_properties::SECTION_ID.to_string(),
-            "Server Properties Settings".to_string(),
-            "All settings in the server.properties file can be configured here".to_string(),
+            "Server properties".to_string(),
+            "The server.properties file".to_string(),
             IndexMap::new(),
         );
 

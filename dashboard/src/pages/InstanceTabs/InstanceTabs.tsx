@@ -8,31 +8,11 @@ import { CommandHistoryContextProvider } from 'data/CommandHistoryContext';
 import InstanceOverview from 'components/Instance/InstanceOverview';
 import GameConsole from 'components/GameConsole';
 import FileViewer from 'components/FileViewer';
-import DashboardCard from 'components/DashboardCard';
 import { InstanceSettingCard } from 'components/Instance';
 import ModsTab from 'components/Mods/ModsTab';
 import { getModSupport, modTabTitle } from 'utils/mods';
 import { InstanceTabPath, tabs } from './tabList';
 import { useT } from 'i18n';
-import { asset } from 'utils/basePath';
-
-/** The Event Logs tab, not made yet */
-const LogsPlaceholder = () => {
-  const t = useT();
-  return (
-    <DashboardCard className="grow justify-center gap-4">
-      <img
-        src={asset('/assets/placeholder-cube.png')}
-        alt=""
-        className="mx-auto w-20"
-        style={{ imageRendering: 'pixelated' }}
-      />
-      <p className="text-center font-medium text-white/50">
-        {t('server.logs.comingSoon')}
-      </p>
-    </DashboardCard>
-  );
-};
 
 // The content of each tab; their names, paths and icons are in tabList.
 const tabContent: Record<InstanceTabPath, ReactNode> = {
@@ -45,7 +25,6 @@ const tabContent: Record<InstanceTabPath, ReactNode> = {
   console: <GameConsole />,
   files: <FileViewer />,
   mods: <ModsTab />,
-  logs: <LogsPlaceholder />,
 };
 
 const InstanceTabs = () => {

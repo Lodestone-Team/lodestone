@@ -124,7 +124,7 @@ export default function EditableTextfield({
       className={`group relative flex flex-row items-center justify-start gap-1 ${
         type === 'heading'
           ? 'dashboard-instance-heading'
-          : 'text-h3 font-medium italic tracking-tight'
+          : 'text-medium font-medium'
       } ${containerClassName}`}
     >
       <div

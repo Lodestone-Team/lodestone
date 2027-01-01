@@ -5,7 +5,6 @@ import { useState, useMemo } from 'react';
 import {
   faArrowDown,
   faArrowUp,
-  faUserCircle,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useLinkedPlayers } from 'data/MinecraftLinks';
@@ -64,22 +63,22 @@ export default function InstancePlayerList() {
       <h2 className="text-h2 font-extrabold tracking-medium">
         {t('server.players.title')}
       </h2>
-      <h3 className="text-h3 font-medium tracking-medium text-white/50 italic">
-        {t('server.players.lead')}
-      </h3>
-      <button
-        className="mt-4 mb-2 ml-2 flex items-center justify-center text-small font-medium tracking-medium text-white/50"
-        onClick={() => setSortAscending(!sortAscending)}
-      >
-        {t('server.players.sortByName')}
-        {sortAscending ? (
-          <FontAwesomeIcon icon={faArrowDown} className="mx-1.5" />
-        ) : (
-          <FontAwesomeIcon icon={faArrowUp} className="mx-1.5" />
-        )}
-      </button>
+      {/* nothing to sort with one player or none */}
+      {updatedPlayerList && updatedPlayerList.length > 1 && (
+        <button
+          className="mt-4 mb-2 flex items-center justify-center text-small font-medium tracking-medium text-white/50"
+          onClick={() => setSortAscending(!sortAscending)}
+        >
+          {t('server.players.sortByName')}
+          {sortAscending ? (
+            <FontAwesomeIcon icon={faArrowDown} className="mx-1.5" />
+          ) : (
+            <FontAwesomeIcon icon={faArrowUp} className="mx-1.5" />
+          )}
+        </button>
+      )}
       {updatedPlayerList && updatedPlayerList.length > 0 ? (
-        <PlayerListCard>
+        <PlayerListCard className="mt-2">
           {updatedPlayerList.map((player) => {
             // Only Minecraft players have a uuid. Older cores can also send
             // other kinds (atom servers' GenericPlayer, with an id instead):
@@ -113,17 +112,9 @@ export default function InstancePlayerList() {
           })}
         </PlayerListCard>
       ) : (
-        <PlayerListCard className="border-2 border-dashed">
-          <PlayerListItem key="not found">
-            <FontAwesomeIcon
-              icon={faUserCircle}
-              className="mx-1 h-4 w-4 text-white/50"
-            />
-            <div className="mx-1 text-medium text-white/50 italic">
-              {t('server.players.none')}
-            </div>
-          </PlayerListItem>
-        </PlayerListCard>
+        <p className="mt-2 text-medium text-white/50">
+          {t('server.players.none')}
+        </p>
       )}
     </div>
   );

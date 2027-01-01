@@ -183,7 +183,7 @@ export const zhHant: Messages = {
   'shell.nav.allInstances': '所有實例',
   'shell.nav.integrations': '整合',
   'shell.nav.selectedInstance': '已選取的實例',
-  'shell.nav.noSelection': '選取的伺服器會顯示在這裡',
+  'shell.nav.noSelection': '所選伺服器會顯示在這裡',
   'shell.nav.loadingServers': '正在載入伺服器',
   'shell.nav.logInToView': '登入以檢視你的伺服器。',
   'shell.nav.newServer': '新增伺服器…',
@@ -547,12 +547,10 @@ export const zhHant: Messages = {
   'server.tab.console': '主控台',
   'server.tab.files': '檔案',
   'server.tab.mods': '模組',
-  'server.tab.logs': '事件日誌',
 
   // InstanceTabs
   'server.notFound': '找不到伺服器',
   'server.tabNotFound': '找不到 {path}',
-  'server.logs.comingSoon': '即將推出，敬請期待！',
 
   // InstanceOverview
   'server.overview.pageTitle': '伺服器概覽',
@@ -574,7 +572,8 @@ export const zhHant: Messages = {
   'server.details.folder': '資料夾',
 
   // InstancePerformance
-  'server.performance.title': '伺服器監控',
+  'server.performance.title': '效能',
+  'server.performance.stopped': '伺服器執行時顯示。',
   'server.performance.loadingGraph': '正在載入圖表',
   'server.performance.cpuUsage': 'CPU 使用率',
   'server.performance.memoryUsage': '記憶體使用量',
@@ -586,8 +585,7 @@ export const zhHant: Messages = {
   'server.graph.tooltipTime': '{time}：',
 
   // InstancePlayerList
-  'server.players.title': '玩家清單',
-  'server.players.lead': '目前在線上的所有玩家',
+  'server.players.title': '玩家',
   'server.players.sortByName': '名稱',
   'server.players.avatarAlt': '{name} 的頭像',
   'server.players.linkedUser': '連結此 Minecraft 帳戶的 Lodestone 使用者',
