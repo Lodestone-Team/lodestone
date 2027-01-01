@@ -1401,20 +1401,28 @@ impl Render for Servers {
             .py_6()
             .gap_4()
             .child(
-                div().flex().flex_row().items_center().gap_4().child(
-                    div().flex().flex_col().flex_1().min_w_0().child(
-                        div()
-                            .id("servers-title")
-                            .role(Role::Heading)
-                            .aria_level(1)
-                            .aria_label(title)
-                            .font_family(fonts::heading())
-                            .text_size(theme::text_size(text::H1))
-                            .font_weight(weights::BOLD.into())
-                            .text_color(crate::theme::ink::text())
-                            .child(title),
-                    ),
-                ),
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_4()
+                    .child(
+                        div().flex().flex_col().flex_1().min_w_0().child(
+                            div()
+                                .id("servers-title")
+                                .role(Role::Heading)
+                                .aria_level(1)
+                                .aria_label(title)
+                                .font_family(fonts::heading())
+                                .text_size(theme::text_size(text::H1))
+                                .font_weight(weights::BOLD.into())
+                                .text_color(crate::theme::ink::text())
+                                .child(title),
+                        ),
+                    )
+                    .when(self.friends_page, |this| {
+                        this.child(self.friends_page_buttons(cx))
+                    }),
             )
             .children(self.notice.as_ref().map(|notice| {
                 let (title, message) = notice.text();

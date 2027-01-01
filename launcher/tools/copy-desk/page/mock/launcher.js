@@ -785,14 +785,14 @@
     const top = st === "off" ? [h("div.lx-grow.lx-muted", of("OffBody")), link, pbtn(of("TurnOn"), () => ctx.set("friends", "list"))]
       : st === "offline" ? [h("div.lx-grow.lx-muted", of("NeedsMicrosoft")), btn(fl("AddFriend"), { icon: "plus", on: () => ctx.open("addFriend") })]
       : [h("div.lx-grow", field(null, of("NamePlaceholder"), { err: st === "addErrors" })), btn(cm("Add")), link];
-    const parts = [h("div.lx-srvrow", top, end)];
+    const add = [h("div.lx-srvrow", top)], parts = [];
     const said = (...kids) => h("div", { style: { padding: "4px 18px 10px" } }, kids);
-    if (st === "error") { parts.push(said(note([h("b", fl("OpenFailed")), h("div", tx("database is locked"))], "err", btn(cm("TryAgain"), { sm: true })))); return h("div.lx-hostsec", parts) }
-    if (st === "connecting") parts.push(said(h("div.lx-muted", of("Connecting")), h("div.lx-muted", of("Reconnecting")), h("div", { style: { color: "#ff8a8a" } }, of("Failed", { error: "connection reset" }))));
-    if (st === "addErrors") parts.push(said(h("div", of("NoSuchPlayer", { name: "Sammmy" })), h("div", of("NoAccount", { name: "Sam_Builds" })), h("div", of("InviteNoAccount", { name: "Sam_Builds" })), h("div", of("Yourself")), h("div", of("YouBlocked", { name: "Griefer99" })), h("div", of("ActionFailed", { error: "timed out" }))));
-    if (st === "empty" || st === "off" || st === "offline") parts.push(h("div.lx-srvrow", h("div.lx-grow.lx-muted", { style: { textAlign: "center" } }, fl("NoFriendsYet"))));
+    if (st === "connecting") add.push(said(h("div.lx-muted", of("Connecting")), h("div.lx-muted", of("Reconnecting")), h("div", { style: { color: "#ff8a8a" } }, of("Failed", { error: "connection reset" }))));
+    if (st === "addErrors") add.push(said(h("div", of("NoSuchPlayer", { name: "Sammmy" })), h("div", of("NoAccount", { name: "Sam_Builds" })), h("div", of("InviteNoAccount", { name: "Sam_Builds" })), h("div", of("Yourself")), h("div", of("YouBlocked", { name: "Griefer99" })), h("div", of("ActionFailed", { error: "timed out" }))));
+    if (st === "error") { parts.push(said(note([h("b", fl("OpenFailed")), h("div", tx("database is locked"))], "err", btn(cm("TryAgain"), { sm: true })))) }
+    else if (st === "empty" || st === "off" || st === "offline") parts.push(h("div.lx-srvrow", h("div.lx-grow.lx-muted", { style: { textAlign: "center" } }, fl("NoFriendsYet"))));
     else parts.push(...friendRows(ctx, st));
-    return h("div.lx-hostsec", parts);
+    return [h("div", { style: { display: "flex", justifyContent: "flex-end", gap: "8px", marginBottom: "10px" } }, end), h("div.lx-hostsec", add), h("div.lx-hostsec", parts)];
   }
   function friendRows(ctx, st) {
     const fmenu = (n, more = {}) => h("div", { style: { position: "relative" } }, iconBtn("dots", toggleMenu("friend-" + n)), ui.menu === "friend-" + n ? menu([

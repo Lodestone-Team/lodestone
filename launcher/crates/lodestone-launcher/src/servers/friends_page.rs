@@ -1,4 +1,4 @@
-//! The Friends page: one field to add someone, and one list of everyone, whether they
+//! The Friends page: a section to add someone, and one list of everyone, whether they
 //! became friends by Minecraft name ([`super::online_friends`]) or by link
 //! ([`super::friend_list`]). What's rarely needed is behind the gear
 //! ([`settings_dialog`]) and in each friend's menu.
@@ -41,15 +41,27 @@ use crate::{
 
 /// A row of the page's card.
 fn row() -> gpui::Div {
+    div().flex().flex_row().items_center().gap_3().px_4().py_3()
+}
+
+/// One of the page's two sections: adding someone, and the list. Lines part its rows.
+fn card(rows: impl IntoIterator<Item = AnyElement>) -> gpui::Div {
     div()
         .flex()
-        .flex_row()
-        .items_center()
-        .gap_3()
-        .px_4()
-        .py_3()
-        .border_t_1()
+        .flex_col()
+        .w_full()
+        .rounded(radius::XL)
+        .border_1()
         .border_color(crate::theme::ink::border())
+        .bg(colors::GRAY_850)
+        .surface(SurfaceId::Card)
+        .children(rows.into_iter().enumerate().map(|(i, row)| {
+            div()
+                .when(i > 0, |this| {
+                    this.border_t_1().border_color(crate::theme::ink::border())
+                })
+                .child(row)
+        }))
 }
 
 /// A click that does `action`, for the dialogs, which are drawn outside the page.
@@ -124,18 +136,16 @@ impl Servers {
     pub(super) fn render_friends_page(&self, cx: &mut Context<Self>) -> AnyElement {
         let list = &self.friend_list;
         let online = &self.online;
-        let mut rows: Vec<AnyElement> = Vec::new();
-        if let Some(error) = &online.error {
-            rows.push(
-                row()
-                    .id("online-friends-error")
-                    .accessible(Role::Label, "online-friends-error", error.clone())
-                    .child(Icon::TriangleExclamation.render(px(14.), colors::YELLOW))
-                    .child(note(error.clone()).flex_1().min_w_0())
-                    .into_any_element(),
-            );
-        }
-        rows.extend(self.friend_problems(cx));
+        let error = online.error.as_ref().map(|error| {
+            row()
+                .id("online-friends-error")
+                .accessible(Role::Label, "online-friends-error", error.clone())
+                .child(Icon::TriangleExclamation.render(px(14.), colors::YELLOW))
+                .child(note(error.clone()).flex_1().min_w_0())
+                .into_any_element()
+        });
+        let add = [self.add_row(cx).into_any_element()];
+        let mut rows = self.friend_problems(cx);
         rows.extend(self.shared_lan_worlds());
 
         // what waits for an answer from this person
@@ -177,21 +187,11 @@ impl Servers {
         div()
             .flex()
             .flex_col()
-            .gap_2()
-            .child(
-                div()
-                    .id("friend-list")
-                    .flex()
-                    .flex_col()
-                    .w_full()
-                    .rounded(radius::XL)
-                    .border_1()
-                    .border_color(crate::theme::ink::border())
-                    .bg(colors::GRAY_850)
-                    .surface(SurfaceId::Card)
-                    .child(self.add_row(cx))
-                    .children(rows),
-            )
+            .gap_4()
+            .child(card(add.into_iter().chain(error)).id("friend-add"))
+            .when(!rows.is_empty(), |this| {
+                this.child(card(rows).id("friend-list"))
+            })
             // the page uses the Connect service setting: say when it isn't the default,
             // so testers don't forget
             .children(crate::shell::connect_service::custom_note().map(|relay| {
@@ -203,18 +203,17 @@ impl Servers {
             .into_any_element()
     }
 
-    /// The card's first row: adding someone, or what has to happen before.
+    /// The section over the list: adding someone, or what has to happen before.
     fn add_row(&self, cx: &mut Context<Self>) -> gpui::Div {
         let online = &self.online;
-        let live = online.phase == Phase::Live;
         let add_link = |label: L| {
             Button::new("friend-list-add", t(label))
                 .icon(Icon::Link)
                 .on_click(cx.listener(|this, _, _, cx| this.open_add_friend(None, cx)))
         };
         let by_link = add_link(L::FriendLink).variant(ButtonVariant::Ghost);
-        let mut bar = row().border_t_0();
-        bar = match &online.phase {
+        let bar = row();
+        match &online.phase {
             Phase::Off if online.account.is_none() => bar
                 .child(note(t(M::NeedsMicrosoft)).flex_1().min_w_0())
                 .child(add_link(L::AddFriend).icon(Icon::Plus)),
@@ -265,26 +264,32 @@ impl Servers {
                         .on_click(cx.listener(|this, _, _, cx| this.add_online_friend(cx))),
                 )
                 .child(by_link),
-        };
+        }
+    }
+
+    /// Beside the page's title: asking about friends again, and the settings.
+    pub(super) fn friends_page_buttons(&self, cx: &mut Context<Self>) -> gpui::Div {
         // friends by name say when they come online; the others have to be asked
         let list = &self.friend_list;
         let ask = list.opened
-            && (!live
+            && (self.online.phase != Phase::Live
                 || !list.snapshot.book.links.is_empty()
                 || self.people().iter().any(|p| p.player.is_none()));
-        bar.when(ask, |this| {
-            this.child(
-                IconButton::new("friend-list-refresh", Icon::ArrowsRotate)
-                    .label(t(CommonMsg::Refresh))
-                    .disabled(list.refreshing)
-                    .on_click(cx.listener(|this, _, _, cx| this.start_friend_refresh(cx))),
-            )
-        })
-        .child(
-            IconButton::new("friend-list-settings", Icon::Gear)
-                .label(t(M::SettingsTitle))
-                .on_click(cx.listener(|this, _, _, cx| this.open_friend_settings(cx))),
-        )
+        let refresh = ask.then(|| {
+            IconButton::new("friend-list-refresh", Icon::ArrowsRotate)
+                .label(t(CommonMsg::Refresh))
+                .disabled(list.refreshing)
+                .on_click(cx.listener(|this, _, _, cx| this.start_friend_refresh(cx)))
+        });
+        let settings = IconButton::new("friend-list-settings", Icon::Gear)
+            .label(t(M::SettingsTitle))
+            .on_click(cx.listener(|this, _, _, cx| this.open_friend_settings(cx)));
+        div()
+            .flex()
+            .flex_row()
+            .gap_2()
+            .children(refresh)
+            .child(settings)
     }
 
     /// The friend list didn't open, or some friends couldn't be checked.
