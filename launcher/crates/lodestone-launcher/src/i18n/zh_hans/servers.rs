@@ -25,7 +25,7 @@ pub fn text(message: M) -> &'static str {
         M::OwnerAccount => "所有者账户",
         M::StartedBy => "启动方式",
         M::StartedDirectly => "直接启动",
-        M::DirectNote => "此主机是直接启动的。它应通过 lodestone_cli 运行，由其安装并保持更新。",
+        M::DirectNote => "此主机是直接启动的，不会自动更新。lodestone_cli 可以运行它并保持更新。",
         M::GetLodestoneCli => "获取 lodestone_cli",
         M::CredentialsReadFailed => "无法读取这台电脑上主机的所有者密钥",
         M::CredentialsSaveFailed => "无法保存所有者密钥",
@@ -60,10 +60,8 @@ pub fn text(message: M) -> &'static str {
         M::NotSignedIn => "未登录：仅显示公开服务器",
         M::TrustedForMods => "信任此主机的模组",
         M::Offline => "离线：无法连接到此主机。请检查它是否正在运行，并且与你处于同一网络中。",
-        M::NotListedPublicly => {
-            "所有者尚未在核心设置中开启“公开列出服务器”，因此不登录就没有可显示的内容。"
-        }
-        M::NoPublicServers => "没有公开列出的服务器。登录后可查看你有权访问的服务器。",
+        M::NotListedPublicly => "此主机没有公开列出服务器。登录后即可查看。",
+        M::NoPublicServers => "没有公开的服务器。登录后可查看你的服务器。",
         M::NoVisibleServers => "此主机上没有你能看到的服务器。",
         M::CertChangedWarning => {
             "此主机的 HTTPS 证书在你信任之后已更改，因此 Lodestone Launcher 拒绝连接。主机会在内置证书即将过期或地址更改时生成新证书；这也可能意味着有人正在拦截连接。信任新证书前请先核对其指纹。"
@@ -105,14 +103,14 @@ pub fn text(message: M) -> &'static str {
         M::SaveFailed => "无法保存你的服务器",
         M::NoLongerTrusted => "不再信任其模组",
         M::NoLongerTrustedIdChanged => {
-            "现在由另一个主机在这个地址响应（其 ID 已更改）。只有在你信任其所有者时，才在它的卡片上重新信任它。"
+            "现在由另一个主机在这个地址响应（其 ID 已更改）。只有在你信任其所有者时，才在它的“…”菜单中重新信任它。"
         }
         M::NoLongerTrustedOtherCore => "现在由另一个主机在这个地址响应。",
         M::NoLongerTrustedNewCertificate => {
-            "你为它信任了新证书。如果确定它是同一个主机，请在它的卡片上重新信任其模组。"
+            "你为它信任了新证书。如果确定它是同一个主机，请在它的“…”菜单中重新信任其模组。"
         }
         M::NoLongerTrustedCertificateChanged => {
-            "它的证书已更改。如果确定它是同一个主机，请在它的卡片上重新信任其模组。"
+            "它的证书已更改。如果确定它是同一个主机，请在它的“…”菜单中重新信任其模组。"
         }
         M::NotTrusted => "不受信任",
         M::SignedOut => "已退出登录",
@@ -214,19 +212,17 @@ pub fn text(message: M) -> &'static str {
 
         M::TrustTitle => "信任这个主机？",
         M::TrustAfterAdd => {
-            "在你信任它之前，Lodestone Launcher 会在安装服务器的模组前先向你展示它们。你之后可以通过主机卡片上的“{setting}”更改此设置。"
+            "如果不信任，安装前会先显示每个服务器要安装的内容。可随时通过主机“…”菜单中的“{setting}”更改。"
         }
-        M::TrustLater => {
-            "之后来自此主机的模组将直接安装，不再询问。你可以在主机卡片上再次关闭此设置。"
-        }
+        M::TrustLater => "之后其模组将直接安装，不再询问。你可以在主机的“…”菜单中关闭此设置。",
         M::TrustThisCore => "信任此主机",
 
         M::AdvisoryTitle => "此服务器的模组将在{computer} 上运行",
         M::AdvisoryNew => {
-            "此服务器的实例会获得这些文件。模组是程序：它们运行时拥有与你相同的文件和账户访问权限。"
+            "模组是程序：它们拥有与你相同的文件和账户访问权限。只有在你信任主机的所有者时才继续。"
         }
         M::AdvisoryUpdate => {
-            "更新到此服务器的模组会安装这些文件。模组是程序：它们运行时拥有与你相同的文件和账户访问权限。"
+            "此更新会安装新文件。模组是程序：它们拥有与你相同的文件和账户访问权限。只有在你信任主机的所有者时才继续。"
         }
         M::ModrinthUnreachable => "无法连接到 Modrinth，因此无法核对任何文件。",
         M::UploadedNotChecked => "上传到服务器，未经 Modrinth 检查",
@@ -236,8 +232,7 @@ pub fn text(message: M) -> &'static str {
         M::OtherFilesKey => "其他文件",
         M::CanRunCode => "可运行代码",
         M::ScriptsNote => "脚本文件（KubeJS、CraftTweaker）也能驱动代码。",
-        M::OnlyIfYouTrust => "只有在你信任主机的所有者时才继续。",
-        M::AdvisoryTrustNote => "“{button}”还会让此后来自它的模组直接安装，不再询问。{explanation}",
+        M::AdvisoryTrustNote => "“{button}”还会让此后来自此主机的模组直接安装，不再询问。",
         M::InstallThisTime => "仅本次安装",
         M::TrustAndInstall => "信任并安装",
         M::BusyPreparing => "正在等待服务器准备文件…",
@@ -371,7 +366,7 @@ pub fn text(message: M) -> &'static str {
         M::SignedOutRightAway => "主机在你登录后立即让你退出登录。请重试。",
         M::AddCoreFirst => "请先在“Lodestone Host”页面添加你的主机。",
         M::HostIntro => {
-            "根据此实例在主机上创建服务器：包括它的模组、配置文件以及你选择的世界。仅玩家需要的模组、你的账户和你自己的设置会留在这里。服务器创建后处于停止状态。"
+            "将此实例的模组、配置文件和你选择的世界复制到新服务器。你的账户和设置会留在这里。"
         }
         M::HostWorlds => "要发送的世界",
         M::HostWorldsHint => "下一步选择哪个世界成为服务器的世界。不发送世界则创建新世界。",
@@ -381,6 +376,9 @@ pub fn text(message: M) -> &'static str {
         M::Sent => "已发送",
         M::HostStageReading => "主机正在读取文件…",
         M::HostPort => "端口",
+        M::HostDetails => "发送到主机的内容",
+        M::ConnectionDetails => "连接详情",
+        M::PlayUses => "“开始游戏”使用",
         M::HostPortInvalid => "请输入 1 到 65535 之间的端口。",
         M::HostNameForbidden => "服务器名称不能包含 / \\ : * ? \" < > |",
         M::HostNameTooLong => "服务器名称最多 100 个字符。",
@@ -488,8 +486,6 @@ pub fn text(message: M) -> &'static str {
         M::StageFinding => "正在寻找你和好友网络之间的直接连接，这需要几秒钟。",
         M::StageFindingSlow => "仍在寻找。某些网络最多需要一分钟。",
         M::StageReading => "已连接。正在读取服务器信息…",
-        M::FriendHasMods => "此服务器使用模组。Lodestone Launcher 会为你安装相同的模组。",
-        M::FriendNoMods => "无需模组",
         M::MadeForThisServer => "为此服务器创建",
         M::SameVersion => "版本相同",
         M::MakesInstance => "点击“开始游戏”会创建一个版本相同的新实例。",

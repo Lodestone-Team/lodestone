@@ -28,7 +28,7 @@ pub fn text(message: M) -> &'static str {
         M::StartedBy => "Démarré par",
         M::StartedDirectly => "Démarré directement",
         M::DirectNote => {
-            "Cet hôte a été démarré directement. Il est fait pour être lancé avec lodestone_cli, qui l’installe et le garde à jour."
+            "Démarré directement, il ne se met donc pas à jour tout seul. lodestone_cli le lance et le garde à jour."
         }
         M::GetLodestoneCli => "Obtenir lodestone_cli",
         M::CredentialsReadFailed => {
@@ -77,11 +77,9 @@ pub fn text(message: M) -> &'static str {
             "Hors ligne\u{a0}: impossible de joindre cet hôte. Vérifiez qu’il est en marche et sur le même réseau."
         }
         M::NotListedPublicly => {
-            "Le propriétaire n’a pas activé «\u{a0}Lister les serveurs publiquement\u{a0}» dans les Paramètres du core, il n’y a donc rien à afficher sans vous connecter."
+            "Cet hôte ne liste pas ses serveurs publiquement. Connectez-vous pour les voir."
         }
-        M::NoPublicServers => {
-            "Aucun serveur n’est listé publiquement. Connectez-vous pour voir ceux auxquels vous avez accès."
-        }
+        M::NoPublicServers => "Aucun serveur public. Connectez-vous pour voir les vôtres.",
         M::NoVisibleServers => "Aucun serveur visible pour vous sur cet hôte.",
         M::CertChangedWarning => {
             "Le certificat HTTPS de cet hôte a changé depuis que vous lui avez fait confiance, Lodestone Launcher refuse donc de s’y connecter. L’hôte crée un nouveau certificat quand le sien arrive à expiration ou que son adresse change\u{202F}; cela peut aussi vouloir dire que quelqu’un intercepte la connexion. Vérifiez la nouvelle empreinte avant de lui faire confiance."
@@ -125,14 +123,14 @@ pub fn text(message: M) -> &'static str {
         M::SaveFailed => "Impossible d’enregistrer vos serveurs",
         M::NoLongerTrusted => "N’est plus fiable pour les mods",
         M::NoLongerTrustedIdChanged => {
-            "Un autre hôte répond désormais à cette adresse (son identifiant a changé). Ne lui refaites confiance sur sa carte que si vous faites confiance à son propriétaire."
+            "Un autre hôte répond désormais à cette adresse (son identifiant a changé). Ne lui refaites confiance, dans son menu «\u{a0}…\u{a0}», que si vous faites confiance à son propriétaire."
         }
         M::NoLongerTrustedOtherCore => "Un autre hôte répond désormais à cette adresse.",
         M::NoLongerTrustedNewCertificate => {
-            "Vous avez approuvé un nouveau certificat pour cet hôte. Refaites-lui confiance pour les mods sur sa carte si vous êtes sûr qu’il s’agit du même hôte."
+            "Vous avez approuvé un nouveau certificat pour cet hôte. Refaites-lui confiance pour les mods dans son menu «\u{a0}…\u{a0}» si vous êtes sûr qu’il s’agit du même hôte."
         }
         M::NoLongerTrustedCertificateChanged => {
-            "Son certificat a changé. Refaites-lui confiance pour les mods sur sa carte si vous êtes sûr qu’il s’agit du même hôte."
+            "Son certificat a changé. Refaites-lui confiance pour les mods dans son menu «\u{a0}…\u{a0}» si vous êtes sûr qu’il s’agit du même hôte."
         }
         M::NotTrusted => "Non fiable",
         M::SignedOut => "Déconnecté",
@@ -260,19 +258,19 @@ pub fn text(message: M) -> &'static str {
 
         M::TrustTitle => "Faire confiance à cet hôte\u{202F}?",
         M::TrustAfterAdd => {
-            "Tant que vous ne lui faites pas confiance, Lodestone Launcher vous montre les mods d’un serveur avant de les installer. Vous pourrez changer cela plus tard avec «\u{a0}{setting}\u{a0}» sur la carte de l’hôte."
+            "Sinon, vous voyez d’abord ce que chaque serveur installe. Modifiable à tout moment avec «\u{a0}{setting}\u{a0}» dans le menu «\u{a0}…\u{a0}» de l’hôte."
         }
         M::TrustLater => {
-            "Les mods de cet hôte seront alors installés sans vous le demander. Vous pourrez désactiver cela sur la carte de l’hôte."
+            "Ses mods s’installent alors sans vous le demander. Vous pouvez désactiver cela dans le menu «\u{a0}…\u{a0}» de l’hôte."
         }
         M::TrustThisCore => "Faire confiance à cet hôte",
 
         M::AdvisoryTitle => "Les mods de ce serveur vont s’exécuter sur {computer}",
         M::AdvisoryNew => {
-            "L’instance de ce serveur reçoit ces fichiers. Les mods sont des programmes\u{202F}: ils s’exécutent avec le même accès à vos fichiers et comptes que vous."
+            "Les mods sont des programmes\u{a0}: ils ont le même accès que vous à vos fichiers et à vos comptes. Ne continuez que si vous faites confiance au propriétaire de l’hôte."
         }
         M::AdvisoryUpdate => {
-            "Passer aux mods de ce serveur installe ces fichiers. Les mods sont des programmes\u{202F}: ils s’exécutent avec le même accès à vos fichiers et comptes que vous."
+            "Cette mise à jour installe de nouveaux fichiers. Les mods sont des programmes\u{a0}: ils ont le même accès que vous à vos fichiers et à vos comptes. Ne continuez que si vous faites confiance au propriétaire de l’hôte."
         }
         M::ModrinthUnreachable => {
             "Impossible de joindre Modrinth, aucun fichier n’a donc pu y être vérifié."
@@ -286,9 +284,8 @@ pub fn text(message: M) -> &'static str {
         M::ScriptsNote => {
             "Les fichiers de script (KubeJS, CraftTweaker) peuvent aussi piloter du code."
         }
-        M::OnlyIfYouTrust => "Ne continuez que si vous faites confiance au propriétaire de l’hôte.",
         M::AdvisoryTrustNote => {
-            "«\u{a0}{button}\u{a0}» installe aussi ses mods sans vous le demander à partir de maintenant. {explanation}"
+            "«\u{a0}{button}\u{a0}» installe aussi les mods de cet hôte sans vous le demander à partir de maintenant."
         }
         M::InstallThisTime => "Installer cette fois",
         M::TrustAndInstall => "Faire confiance et installer",
@@ -457,7 +454,7 @@ pub fn text(message: M) -> &'static str {
         M::SignedOutRightAway => "L’hôte vous a déconnecté juste après la connexion. Réessayez.",
         M::AddCoreFirst => "Ajoutez d’abord votre hôte sur la page Lodestone Host.",
         M::HostIntro => {
-            "Crée un serveur sur un hôte à partir de cette instance\u{a0}: ses mods et configurations, et les mondes que vous choisissez. Les mods dont seuls les joueurs ont besoin, vos comptes et vos propres paramètres restent ici. Le serveur est créé arrêté."
+            "Copie les mods, les configurations et les mondes choisis de cette instance vers un nouveau serveur. Vos comptes et vos paramètres restent ici."
         }
         M::HostWorlds => "Mondes à envoyer",
         M::HostWorldsHint => {
@@ -469,6 +466,9 @@ pub fn text(message: M) -> &'static str {
         M::Sent => "Envoyé",
         M::HostStageReading => "L’hôte lit le fichier…",
         M::HostPort => "Port",
+        M::HostDetails => "Ce qui est envoyé à l’hôte",
+        M::ConnectionDetails => "Détails de la connexion",
+        M::PlayUses => "Jouer utilise",
         M::HostPortInvalid => "Saisissez un port de 1 à 65535.",
         M::HostNameForbidden => "Le nom d’un serveur ne peut pas contenir / \\ : * ? \" < > |",
         M::HostNameTooLong => "Le nom d’un serveur peut compter au plus 100\u{a0}caractères.",
@@ -606,10 +606,6 @@ pub fn text(message: M) -> &'static str {
             "Toujours en recherche. Certains réseaux demandent jusqu’à une minute."
         }
         M::StageReading => "Connecté. Lecture des informations du serveur…",
-        M::FriendHasMods => {
-            "Ce serveur utilise des mods. Lodestone Launcher installe les mêmes pour vous."
-        }
-        M::FriendNoMods => "Aucun n’est nécessaire",
         M::MadeForThisServer => "Créée pour ce serveur",
         M::SameVersion => "Même version",
         M::MakesInstance => "Jouer crée une nouvelle instance de la même version.",

@@ -6,9 +6,9 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use gpui::{App, Application, WindowOptions};
 #[cfg(feature = "screenshot")]
 use gpui::{AnyWindowHandle, AppContext as _};
+use gpui::{App, Application, WindowOptions};
 
 static ON: AtomicBool = AtomicBool::new(false);
 

@@ -41,6 +41,7 @@ use crate::{
         Button, ButtonVariant, Checkbox, Dialog, Dropdown, Fact, FactLine, FactValue, Kind,
         ListRow, LoadingDots, Num, ObjectChip, StatusBadge, TextInput, Toggle,
         a11y::Accessible as _,
+        disclosure,
         settings::{popover_panel, select_button},
     },
     i18n::{CommonMsg, FactMsg, ServersMsg as M, SharingMsg as S, Text, format, t, tr},
@@ -110,6 +111,8 @@ pub struct Summary {
     world: Option<String>,
     /// The world list is open.
     world_menu: bool,
+    /// What the file holds shows, under the choices.
+    details: bool,
     server: Option<String>,
     eula: bool,
     /// The core is asked to make the server.
@@ -333,6 +336,7 @@ impl HostDialog {
             world,
             server,
             world_menu: false,
+            details: false,
             eula: false,
             submitting: false,
         }));
@@ -794,6 +798,9 @@ impl HostDialog {
                 .child(note(t(S::ImageServerSoftwareHint)))
                 .into_any_element()
         });
+        let (warnings, details) = lines.split();
+        let show_details = summary.details;
+        let toggle_details = entity.clone();
         let eula = summary.eula;
         let toggle = entity.clone();
         div()
@@ -803,8 +810,10 @@ impl HostDialog {
             .gap_3()
             .max_h(px(520.))
             .overflow_y_scroll()
-            // what the file holds, laid out as the Host's "From a file" lays it out
-            .child(sharing::SummaryView::new("host-summary-lines", lines))
+            .child(crate::instances::facts::named_card(&self.instance_name).id("host-instance"))
+            .when(!warnings.alerts.is_empty(), |this| {
+                this.child(sharing::SummaryView::new("host-summary-alerts", warnings))
+            })
             .children(software)
             .child(label(t(S::ImageWorld)))
             .child(world_picker)
@@ -840,6 +849,23 @@ impl HostDialog {
                             .on_click(|_, _, cx| cx.open_url(EULA_URL)),
                     ),
             )
+            // what the file holds, laid out as the Host's "From a file" lays it out
+            .child(disclosure(
+                "host-details",
+                t(M::HostDetails),
+                show_details,
+                move |_, cx| {
+                    toggle_details.update(cx, |this, cx| {
+                        if let HostStep::Summary(summary) = &mut this.step {
+                            summary.details = !summary.details;
+                        }
+                        cx.notify();
+                    })
+                },
+            ))
+            .when(show_details, |this| {
+                this.child(sharing::SummaryView::new("host-summary-lines", details))
+            })
             .children(self.error.clone().map(error_line))
             .into_any_element()
     }

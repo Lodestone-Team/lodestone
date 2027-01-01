@@ -579,6 +579,24 @@ pub struct SummaryView {
     lines: SummaryLines,
 }
 
+impl SummaryLines {
+    /// The warnings, and the rest: for a page that keeps the warnings in view and folds
+    /// the rest away.
+    pub fn split(self) -> (SummaryLines, SummaryLines) {
+        (
+            SummaryLines {
+                alerts: self.alerts,
+                ..SummaryLines::default()
+            },
+            SummaryLines {
+                notes: self.notes,
+                alerts: Vec::new(),
+                details: self.details,
+            },
+        )
+    }
+}
+
 impl SummaryView {
     pub fn new(id: impl Into<SharedString>, lines: SummaryLines) -> Self {
         Self {
@@ -649,6 +667,7 @@ impl RenderOnce for SummaryView {
                 Note::Base(base) => facts = facts.row(t(M::ImageBasedOn), base.clone()),
             }
         }
+        let has_notes = !self.lines.notes.is_empty();
         let made_as = self
             .lines
             .notes
@@ -744,7 +763,7 @@ impl RenderOnce for SummaryView {
             .flex()
             .flex_col()
             .gap(px(12.))
-            .child(facts)
+            .when(has_notes, |this| this.child(facts))
             .when(made_as, |this| {
                 this.child(
                     div()

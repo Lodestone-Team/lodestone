@@ -35,6 +35,7 @@ pub fn text(message: M) -> &'static str {
         M::LaunchOptions => "Options de lancement",
         M::SharedGameSettings => "Paramètres de jeu partagés",
         M::Maintenance => "Maintenance",
+        M::ShareAndCopy => "Partage et copie",
         M::Modpack => "Modpack",
         M::LinkedServer => "Serveur lié",
 
@@ -309,7 +310,7 @@ pub fn text(message: M) -> &'static str {
         }
         M::CopyOrUncheckMods => "ou décochez Mods pour copier sans eux.",
         M::CopySameTarget => {
-            "Choisissez une autre version de Minecraft ou un autre chargeur. Dupliquer, dans Maintenance, copie l’instance telle quelle."
+            "Choisissez une autre version de Minecraft ou un autre chargeur. Dupliquer, dans Partage et copie, copie l’instance telle quelle."
         }
         M::CopyAsStart => "Faire la copie",
         M::HostOnCore => "Héberger sur Lodestone",
@@ -458,7 +459,7 @@ pub fn text(message: M) -> &'static str {
         M::AddModpackServerHint => {
             "Pour des mods client, comme des optimisations. Les mods de {server} restent tels quels."
         }
-        M::AddModpackEllipsis => "Ajouter un modpack…",
+        M::AddModpackEllipsis => "Ajouter…",
         M::RemoveAddedModpackNote => {
             "Supprime les fichiers ajoutés par le pack. Les fichiers que vous avez modifiés restent."
         }

@@ -243,6 +243,8 @@ pub enum JoinStage {
 pub struct JoinPrompt {
     pub stage: JoinStage,
     pub focus: FocusHandle,
+    /// How the connection was made shows.
+    pub details: bool,
 }
 
 /// The friends' part of the Servers page.
@@ -465,7 +467,14 @@ impl Servers {
     fn set_join_stage(&mut self, stage: JoinStage, focus: FocusHandle, cx: &mut Context<Self>) {
         match self.friends.join.current_mut() {
             Some(prompt) => prompt.stage = stage,
-            None => self.friends.join.open(JoinPrompt { stage, focus }, cx),
+            None => self.friends.join.open(
+                JoinPrompt {
+                    stage,
+                    focus,
+                    details: false,
+                },
+                cx,
+            ),
         }
         cx.notify();
     }

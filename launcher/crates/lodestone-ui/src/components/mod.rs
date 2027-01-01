@@ -12,6 +12,7 @@ pub mod caption;
 pub mod console_line;
 mod dialog;
 mod dialog_slot;
+mod disclosure;
 mod dropdown;
 pub mod focus;
 mod icon;
@@ -42,6 +43,7 @@ pub use button::{
 pub use dialog::prefers_reduced_motion;
 pub use dialog::{Dialog, UnderDialogs};
 pub use dialog_slot::{DialogSlot, EXIT, EXIT_REDUCED, Presence};
+pub use disclosure::disclosure;
 pub use dropdown::Dropdown;
 pub use focus::{ArrowGroup, FocusScope, KeyboardFocus};
 pub use icon::Icon;

@@ -38,7 +38,7 @@ crate::i18n::messages! {
         /// The key of what started a host here: Lodestone CLI, Lodestone Host or Docker.
         StartedBy = "Started by",
         StartedDirectly = "Started directly",
-        DirectNote = "This host was started directly. It is meant to be run with lodestone_cli, which installs it and keeps it updated.",
+        DirectNote = "Started directly, so it doesn't update itself. lodestone_cli runs it and keeps it updated.",
         GetLodestoneCli = "Get lodestone_cli",
         CredentialsReadFailed = "Couldn't read the owner keys of hosts on this computer",
         CredentialsSaveFailed = "Couldn't save the owner key",
@@ -81,8 +81,8 @@ crate::i18n::messages! {
         Offline = "Offline: couldn't reach this host. Check that it is running and on the same network.",
         /// "List servers publicly" and "Core Settings" are the dashboard's words (it still
         /// says Core).
-        NotListedPublicly = "The owner hasn't turned on “List servers publicly” in Core Settings, so there's nothing to show without signing in.",
-        NoPublicServers = "No servers are listed publicly. Sign in to see the ones you have access to.",
+        NotListedPublicly = "This host doesn't list its servers publicly. Sign in to see them.",
+        NoPublicServers = "No public servers. Sign in to see yours.",
         NoVisibleServers = "No servers you can see on this host.",
         CertChangedWarning = "This host's HTTPS certificate changed since you trusted it, so Lodestone Launcher refuses to connect. The host makes a new certificate when its built-in one is about to expire or its address changes; it can also mean someone is intercepting the connection. Check the new fingerprint before you trust it.",
         /// {computer} is "this Mac", "this PC" or "this computer".
@@ -135,10 +135,10 @@ crate::i18n::messages! {
         /// The host is in a chip over it, with a NotTrusted badge.
         NoLongerTrusted = "No longer trusted for mods",
         /// The address is in a field under it.
-        NoLongerTrustedIdChanged = "Another host answers at this address now (its id changed). Trust it again on its card only if you trust its owner.",
+        NoLongerTrustedIdChanged = "Another host answers at this address now (its id changed). Trust it again in its “…” menu only if you trust its owner.",
         NoLongerTrustedOtherCore = "Another host answers at this address now.",
-        NoLongerTrustedNewCertificate = "You trusted a new certificate for it. Trust it for mods again on its card if you're sure it is the same host.",
-        NoLongerTrustedCertificateChanged = "Its certificate changed. Trust it for mods again on its card if you're sure it is the same host.",
+        NoLongerTrustedNewCertificate = "You trusted a new certificate for it. Trust it for mods again in its “…” menu if you're sure it is the same host.",
+        NoLongerTrustedCertificateChanged = "Its certificate changed. Trust it for mods again in its “…” menu if you're sure it is the same host.",
         /// The badge beside a host that is no longer trusted for mods.
         NotTrusted = "Not trusted",
         /// The host is in a chip over it.
@@ -245,16 +245,16 @@ crate::i18n::messages! {
         /// The host is in a card under it, with its address.
         TrustTitle = "Trust this host?",
         /// {setting} is the "Trusted for mods" toggle.
-        TrustAfterAdd = "Until you trust it, Lodestone Launcher shows you what a server's mods are before it installs them. You can change this later with “{setting}” on the host's card.",
-        TrustLater = "Mods from this host will then be installed without asking. You can turn this off again on the host's card.",
+        TrustAfterAdd = "If you don't, you see what each server installs first. Change this any time with “{setting}” in the host's “…” menu.",
+        TrustLater = "Its mods then install without asking. You can turn this off in the host's “…” menu.",
         TrustThisCore = "Trust this host",
 
         // ===== Before installing mods from a host that isn't trusted =====
         /// {computer} is "this Mac", "this PC" or "this computer".
         AdvisoryTitle = "This server's mods will run on {computer}",
         /// The server and its host are in a card over it.
-        AdvisoryNew = "The instance for this server gets these files. Mods are programs: they run with the same access to your files and accounts as you.",
-        AdvisoryUpdate = "Updating to this server's mods installs these files. Mods are programs: they run with the same access to your files and accounts as you.",
+        AdvisoryNew = "Mods are programs: they get the same access to your files and accounts as you. Only continue if you trust the host's owner.",
+        AdvisoryUpdate = "This update installs new files. Mods are programs: they get the same access to your files and accounts as you. Only continue if you trust the host's owner.",
         ModrinthUnreachable = "Modrinth couldn't be reached, so no file could be checked against it.",
         /// Over files the server's owner uploaded, with their count as a badge.
         UploadedNotChecked = "Uploaded to the server, not checked by Modrinth",
@@ -267,11 +267,9 @@ crate::i18n::messages! {
         /// The badge when a server's files include scripts.
         CanRunCode = "Can run code",
         ScriptsNote = "Script files (KubeJS, CraftTweaker) can drive code too.",
-        /// The host is in the card at the top.
-        OnlyIfYouTrust = "Only continue if you trust the host's owner.",
         /// {button} is the "Trust <host> and install" button; {explanation} is
         /// TrustExplanation.
-        AdvisoryTrustNote = "“{button}” also installs its mods without asking from now on. {explanation}",
+        AdvisoryTrustNote = "“{button}” also installs this host's mods without asking from now on.",
         InstallThisTime = "Install this time",
         TrustAndInstall = "Trust and install",
 
@@ -417,7 +415,7 @@ crate::i18n::messages! {
         SignedOutRightAway = "The host signed you out right after signing in. Try again.",
         AddCoreFirst = "Add your host on the Lodestone Host page first.",
         /// The instance is in a card over it.
-        HostIntro = "Makes a server on a host from this instance: its mods and configs, and the worlds you pick. Mods only players need, your accounts and your own settings stay here. The server is created stopped.",
+        HostIntro = "Copies this instance's mods, configs and the worlds you pick to a new server. Your accounts and settings stay here.",
         HostWorlds = "Worlds to send",
         HostWorldsHint = "You pick which one becomes the server’s world next. Send none for a new world.",
         HostNoWorlds = "This instance has no worlds: the server makes a new one.",
@@ -428,6 +426,13 @@ crate::i18n::messages! {
         Sent = "Sent",
         HostStageReading = "The host is reading the file…",
         HostPort = "Port",
+        /// Opens what the file holds, under the choices: the game, its files, the mods left out
+        /// and the disk space.
+        HostDetails = "What goes to the host",
+        /// In the join dialog, opens how the connection was made, its ping and its address.
+        ConnectionDetails = "Connection details",
+        /// Before the name of the instance Play starts.
+        PlayUses = "Play uses",
         HostPortInvalid = "Enter a port from 1 to 65535.",
         HostNameForbidden = "A server’s name can’t have / \\ : * ? \" < > |",
         HostNameTooLong = "A server’s name can have at most 100 characters.",
@@ -540,8 +545,6 @@ crate::i18n::messages! {
         StageFinding = "Finding a direct way between your network and your friend's. This takes a few seconds.",
         StageFindingSlow = "Still looking. Some networks take up to a minute.",
         StageReading = "Connected. Reading the server's details…",
-        FriendHasMods = "This server uses mods. Lodestone Launcher installs the same ones for you.",
-        FriendNoMods = "None needed",
         /// The badge beside the instance Play uses: its mods are kept in step with the server's.
         MadeForThisServer = "Made for this server",
         /// The badge beside an instance that has the server's version.

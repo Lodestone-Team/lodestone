@@ -44,6 +44,8 @@ crate::i18n::messages! {
         LaunchOptions = "Launch options",
         SharedGameSettings = "Shared game settings",
         Maintenance = "Maintenance",
+        /// Settings section: Export, Share code, Duplicate, Copy with another version, Host.
+        ShareAndCopy = "Share and copy",
         Modpack = "Modpack",
         LinkedServer = "Linked server",
 
@@ -344,7 +346,7 @@ crate::i18n::messages! {
         /// After "Try again", when the mods couldn't be checked.
         CopyOrUncheckMods = "or uncheck Mods to copy without them.",
         /// While the version and loader chosen are the instance's own.
-        CopySameTarget = "Choose another Minecraft version or loader. Duplicate, in Maintenance, copies the instance as it is.",
+        CopySameTarget = "Choose another Minecraft version or loader. Duplicate, in Share and copy, copies the instance as it is.",
         /// Starts the copy.
         CopyAsStart = "Make the copy",
         HostOnCore = "Host on Lodestone",
@@ -518,7 +520,7 @@ crate::i18n::messages! {
         AddModpackRow = "Add a modpack",
         AddModpackHint = "Nothing the instance has is replaced.",
         AddModpackServerHint = "For client mods such as optimizations. {server}'s mods stay as they are.",
-        AddModpackEllipsis = "Add a modpack…",
+        AddModpackEllipsis = "Add…",
         RemoveAddedModpackNote = "Removes the files the pack added. Files you changed stay.",
         SnapshotsNotChanged = "The snapshots couldn't be changed",
         RestoreKeptAsideTitle = "Some files were in the restore's way",

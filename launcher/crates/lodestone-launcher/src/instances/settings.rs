@@ -2323,19 +2323,6 @@ impl Render for InstanceSettings {
         let query = self.search.read(cx).query();
         let mut sections: Vec<(SharedString, AnyElement)> = Vec::new();
 
-        if let Some(modpack) = self.modpack_section(&query, busy, cx) {
-            sections.push((t(M::Modpack).into(), modpack));
-        }
-        let has_loader = instance.as_ref().is_some_and(|i| i.loader.kind().is_some());
-        let adding = self
-            .instances
-            .read(cx)
-            .modpack_update(&self.instance_id)
-            .is_some();
-        if let Some(added) = self.added_modpacks_section(&query, busy || adding, has_loader, cx) {
-            sections.push((t(M::AddedModpacks).into(), added));
-        }
-
         // General.
         let name_empty = self.text(&self.name, cx).is_empty();
         // Without a group of its own, the instance is listed under its automatic group.
@@ -2441,6 +2428,20 @@ impl Render for InstanceSettings {
             t(M::General).into(),
             query.section(t(M::General), None).card(general).finish(),
         );
+
+        // What it is made from: the modpack, and the ones added to it.
+        if let Some(modpack) = self.modpack_section(&query, busy, cx) {
+            sections.push((t(M::Modpack).into(), modpack));
+        }
+        let has_loader = instance.as_ref().is_some_and(|i| i.loader.kind().is_some());
+        let adding = self
+            .instances
+            .read(cx)
+            .modpack_update(&self.instance_id)
+            .is_some();
+        if let Some(added) = self.added_modpacks_section(&query, busy || adding, has_loader, cx) {
+            sections.push((t(M::AddedModpacks).into(), added));
+        }
 
         // Game & loader.
         let loader_name = instance.as_ref().map(loader_label).unwrap_or_default();
@@ -2750,21 +2751,21 @@ impl Render for InstanceSettings {
                         })),
                 )
         });
-        let maintenance = [
-            SettingRow::new(t(M::VerifyGameFiles))
-                .hint(t(M::VerifyHint))
-                .child(
-                    Button::new("verify-files", t(M::Verify))
-                        .variant(ButtonVariant::Secondary)
-                        .size(ButtonSize::Slim)
-                        .disabled(busy)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            let id = this.instance_id.clone();
-                            this.instances
-                                .update(cx, |instances, cx| instances.verify(&id, cx));
-                            this.set_message(t(M::VerifyStarted), false, cx);
-                        })),
-                ),
+        let maintenance = [SettingRow::new(t(M::VerifyGameFiles))
+            .hint(t(M::VerifyHint))
+            .child(
+                Button::new("verify-files", t(M::Verify))
+                    .variant(ButtonVariant::Secondary)
+                    .size(ButtonSize::Slim)
+                    .disabled(busy)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let id = this.instance_id.clone();
+                        this.instances
+                            .update(cx, |instances, cx| instances.verify(&id, cx));
+                        this.set_message(t(M::VerifyStarted), false, cx);
+                    })),
+            )];
+        let sharing = [
             SettingRow::new(t(M::Export)).hint(t(M::ExportHint)).child(
                 Button::new("export-instance", t(M::ExportButton))
                     .variant(ButtonVariant::Secondary)
@@ -2817,21 +2818,27 @@ impl Render for InstanceSettings {
                             cx.emit(HostRequested(this.instance_id.clone()))
                         })),
                 ),
-            SettingRow::new(t(M::DeleteInstance))
-                .danger()
-                .keywords(t(M::DeleteKeywords))
-                .hint(t(M::DeleteHint))
-                .child(
-                    Button::new("delete-instance", t(M::DeleteButton))
-                        .variant(ButtonVariant::Danger)
-                        .size(ButtonSize::Slim)
-                        .on_click(
-                            cx.listener(move |_, _, _, cx| cx.emit(DeleteRequested(id.clone()))),
-                        ),
-                ),
         ];
+        let delete = [SettingRow::new(t(M::DeleteInstance))
+            .danger()
+            .keywords(t(M::DeleteKeywords))
+            .hint(t(M::DeleteHint))
+            .child(
+                Button::new("delete-instance", t(M::DeleteButton))
+                    .variant(ButtonVariant::Danger)
+                    .size(ButtonSize::Slim)
+                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(DeleteRequested(id.clone())))),
+            )];
+        push_section(
+            &mut sections,
+            t(M::ShareAndCopy).into(),
+            query
+                .section(t(M::ShareAndCopy), None)
+                .card(sharing)
+                .finish(),
+        );
         let maintenance: Vec<SettingRow> = {
-            let mut rows: Vec<SettingRow> = maintenance.into_iter().collect();
+            let mut rows: Vec<SettingRow> = maintenance.into_iter().chain(delete).collect();
             // after Verify game files: the other thing to try when the game won't run
             if let Some(row) = find_mod {
                 rows.insert(1, row);

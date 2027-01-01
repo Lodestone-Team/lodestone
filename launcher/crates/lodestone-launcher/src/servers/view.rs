@@ -28,17 +28,17 @@ use super::{
 };
 use crate::{
     components::{
-        Button, ButtonSize, ButtonVariant, CountBadge, Dialog, DialogSlot, Dropdown, Fact,
-        FactLine, FactList, FactValue, Icon, IconButton, ItemIcon, KeyboardFocus, Kind, ListRow,
-        LoadingDots, MonoValue, NameGroup, NameItem, NameList, NameStyle, Num, ObjectChip,
-        PathText, StatusBadge, Toggle, ValueField, VersionTag,
+        Button, ButtonSize, ButtonVariant, Dialog, DialogSlot, Dropdown, Fact, FactLine, FactList,
+        FactValue, Icon, IconButton, ItemIcon, KeyboardFocus, Kind, ListRow, LoadingDots,
+        MonoValue, NameGroup, NameItem, NameList, NameStyle, Num, ObjectChip, StatusBadge, Toggle,
+        ValueField, VersionTag,
         a11y::{Accessible, Role},
         power_name, power_toggle,
         readable::object_name,
         settings::popover_panel,
         text_tooltip,
     },
-    i18n::{CommonMsg, FactMsg, ServersMsg as M, ServersPlural as P, ShellMsg, format, t, tr, trn},
+    i18n::{CommonMsg, FactMsg, ServersMsg as M, ShellMsg, format, t, tr},
     theme::{self, Tone, colors, fonts, leading, radius, text, weights},
 };
 use lodestone_ui::values::truncate::sanitize;
@@ -482,23 +482,25 @@ impl Servers {
                             }),
                     )
                     .child({
-                        // the game shows; the loader is in the line's tooltip
+                        // the game and the address show; the loader is in the line's
+                        // tooltip, and when the address works in its own
                         let mut versions = facts::versions(server).into_iter();
                         FactLine::row(SharedString::from(format!("server-facts-{row_id}")))
                             .facts(versions.next())
+                            .facts(magic.as_ref().map(|(when, address, _)| {
+                                super::friends_view::magic_fact(
+                                    format!("magic-localhost-{row_id}"),
+                                    address.clone(),
+                                    when.clone(),
+                                )
+                            }))
                             .map(|line| versions.fold(line, FactLine::tooltip_fact))
                     })
-                    .children(magic.map(|(when, address, taken)| {
-                        div()
-                            .flex()
-                            .flex_col()
-                            .child(super::friends_view::magic_field_with_tooltip(
-                                format!("magic-localhost-{row_id}"),
-                                address,
-                                when,
-                            ))
-                            .children(taken.map(|taken| small(taken).text_color(colors::YELLOW)))
-                    })),
+                    .children(
+                        magic
+                            .and_then(|(_, _, taken)| taken)
+                            .map(|taken| small(taken).text_color(colors::YELLOW)),
+                    ),
             )
             .child(
                 div()
@@ -600,16 +602,6 @@ impl Servers {
         let connect_button = connect
             .filter(|(_, _, needed)| *needed)
             .map(|(found_index, uuid, _)| self.connect_button(found_index, uuid, cx));
-        let account = match (&core.saved.username, signed_in) {
-            (Some(username), true) => Fact::icon(
-                Icon::User,
-                t(M::SignedInAs),
-                FactValue::text(lodestone_ui::values::truncate::sanitize(username, 64)),
-            ),
-            (None, true) => Fact::bare(t(M::SignedIn)),
-            _ => Fact::bare(t(M::NotSignedIn)),
-        }
-        .priority(1);
         let address = display_address(&core.url);
         let body: AnyElement = match &core.status {
             CoreStatus::Loading => div()
@@ -666,11 +658,20 @@ impl Servers {
                 )
                 .into_any_element(),
         };
+        // On this computer the name says enough, until something needs the person: the
+        // address, the account and what started it are in the "…" menu. A host elsewhere
+        // shows where it is, and whether its mods install without asking.
+        let facts = (!local || !signed_in).then(|| {
+            FactLine::row(SharedString::from(format!("core-facts-{index}")))
+                .facts((!local).then(|| address_fact(address.clone())))
+                .facts((!signed_in).then(|| account_fact(core)))
+                .facts((!local && trusted).then(|| Fact::bare(t(M::TrustedForMods)).priority(2)))
+        });
         let card_id = SharedString::from(format!("core-{}", core.saved.uuid));
         let card_description: SharedString = format::list(&[
             core.saved.product.label().to_string(),
             address_fact(address.clone()).label().to_string(),
-            account.label().to_string(),
+            account_fact(core).label().to_string(),
         ])
         .into();
         let sign_in_button = (!signed_in && connect_button.is_none()).then(|| {
@@ -694,7 +695,6 @@ impl Servers {
                             .flex_col()
                             .flex_1()
                             .min_w_0()
-                            .when(local, |this| this.child(this_computer_label()))
                             .child(
                                 div()
                                     .flex()
@@ -712,32 +712,7 @@ impl Servers {
                                             .child(RichText::new(core.saved.name.clone())),
                                     ),
                             )
-                            .child(host_facts(
-                                SharedString::from(format!("core-facts-{index}")),
-                                address,
-                                Some(account),
-                                started_by(core.saved.launched_by),
-                            )),
-                    )
-                    .child(
-                        div()
-                            .id(SharedString::from(format!("trusted-{index}")))
-                            .flex_none()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                small(t(M::TrustedForMods))
-                                    .text_color(crate::theme::ink::secondary()),
-                            )
-                            .child(
-                                Toggle::new(SharedString::from(format!("trust-{index}")), trusted)
-                                    .label(t(M::TrustedForMods))
-                                    .on_change(cx.listener(move |this, value: &bool, _, cx| {
-                                        this.set_trusted(index, *value, cx)
-                                    })),
-                            ),
+                            .children(facts),
                     )
                     .children(connect_button)
                     .children(sign_in_button)
@@ -757,8 +732,9 @@ impl Servers {
             .into_any_element()
     }
 
-    /// "…" on a core's card, and its menu: Copy owner API key (when claiming the core
-    /// here gave one), Sign out, Remove, and whether its certificate is pinned.
+    /// "…" on a core's card, and its menu: its address, account and what started it,
+    /// "Trusted for mods", Copy owner API key (when claiming the core here gave one), Sign
+    /// out, Remove, and whether its certificate is pinned.
     fn core_menu(&self, index: usize, core: &CoreEntry, cx: &mut Context<Self>) -> gpui::Div {
         let uuid = core.saved.uuid.clone();
         let open = self.core_menu_open(&uuid);
@@ -767,6 +743,8 @@ impl Servers {
             .is_some_and(|credentials| credentials.api_key.is_some());
         let signed_in = core.signed_in();
         let pinned = core.saved.certificate.is_some();
+        let trusted = core.saved.is_trusted();
+        let address = display_address(&core.url);
         let button = IconButton::new(
             SharedString::from(format!("core-menu-{index}")),
             Icon::Ellipsis,
@@ -778,7 +756,57 @@ impl Servers {
             .child(Dropdown::new(button).align_end().when(open, |this| {
                 let mut panel =
                     popover_panel(SharedString::from(format!("core-menu-list-{index}")))
-                        .w(px(220.));
+                        .w(px(260.));
+                // where the host is, who is signed in and what started it
+                panel = panel.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .px_2()
+                        .pt_1()
+                        .pb_2()
+                        .mb_1()
+                        .border_b_1()
+                        .border_color(crate::theme::ink::border())
+                        .child(host_address(
+                            SharedString::from(format!("core-address-{index}")),
+                            address.clone(),
+                        ))
+                        .children(signed_in.then(|| {
+                            FactLine::row(SharedString::from(format!("core-account-{index}")))
+                                .fact(account_fact(core))
+                        }))
+                        .children(started_by(core.saved.launched_by).map(|started| {
+                            FactLine::row(SharedString::from(format!("core-started-{index}")))
+                                .fact(started)
+                        })),
+                );
+                panel = panel.child(
+                    div()
+                        .id(SharedString::from(format!("trusted-{index}")))
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .px_2()
+                        .py_1p5()
+                        .child(
+                            div()
+                                .text_color(crate::theme::ink::text())
+                                .child(t(M::TrustedForMods)),
+                        )
+                        .child(
+                            Toggle::new(SharedString::from(format!("trust-{index}")), trusted)
+                                .label(t(M::TrustedForMods))
+                                .on_change(cx.listener(move |this, value: &bool, _, cx| {
+                                    // trusting asks first, in a dialog over the page
+                                    this.close_core_menu(cx);
+                                    this.set_trusted(index, *value, cx)
+                                })),
+                        ),
+                );
                 if has_key {
                     panel = panel.child(
                         ListRow::new(
@@ -949,7 +977,6 @@ impl Servers {
                                     .flex_col()
                                     .flex_1()
                                     .min_w_0()
-                                    .child(this_computer_label())
                                     .child(
                                         div().flex().flex_row().items_center().gap_2().child(
                                             div()
@@ -961,21 +988,22 @@ impl Servers {
                                                 .child(RichText::new(found.info.core_name.clone())),
                                         ),
                                     )
-                                    .child(host_facts(
-                                        SharedString::from(format!(
+                                    .child(
+                                        FactLine::row(SharedString::from(format!(
                                             "local-core-facts-{found_index}"
-                                        )),
-                                        display_address(&found.url),
-                                        None,
-                                        Some(started_by(found.info.launched_by).unwrap_or_else(
-                                            || {
-                                                Fact::bare(t(match found.info.product {
-                                                    CoreProduct::Host => M::ProductHostHint,
-                                                    CoreProduct::Core => M::ProductCoreHint,
-                                                }))
-                                            },
-                                        )),
-                                    )),
+                                        )))
+                                        .fact(address_fact(display_address(&found.url)))
+                                        .fact(
+                                            started_by(found.info.launched_by).unwrap_or_else(
+                                                || {
+                                                    Fact::bare(t(match found.info.product {
+                                                        CoreProduct::Host => M::ProductHostHint,
+                                                        CoreProduct::Core => M::ProductCoreHint,
+                                                    }))
+                                                },
+                                            ),
+                                        ),
+                                    ),
                             )
                             .child(connect),
                     )
@@ -1202,19 +1230,6 @@ fn core_icon(local: bool, product: CoreProduct, cx: &App) -> AnyElement {
     }
 }
 
-/// "This Mac" (or PC, or computer), in green above the name of a core on this computer.
-fn this_computer_label() -> gpui::Div {
-    div()
-        .text_size(theme::text_size(text::CAPTION))
-        .line_height(theme::line_height(text::CAPTION, leading::NORMAL))
-        .font_weight(weights::BOLD.into())
-        .text_color(crate::components::host_green(
-            100,
-            theme::palette::is_light(),
-        ))
-        .child(t(CommonMsg::ThisComputerStart))
-}
-
 /// Under a core in "On this computer": the servers it shares that the user joined here
 /// with their invite links (`rows`), set in by `indent`.
 fn shared_from_here(
@@ -1280,40 +1295,42 @@ fn address_fact(address: String) -> Fact {
     Fact::icon(Icon::Globe, t(FactMsg::Address), FactValue::mono(address)).priority(0)
 }
 
-/// The line under a host's name: its address (with a button after it that copies
-/// it), the account signed in, and what started it.
-fn host_facts(
-    id: SharedString,
-    address: String,
-    account: Option<Fact>,
-    started: Option<Fact>,
-) -> FactLine {
-    let copy = address.clone();
-    let value = div()
+/// A host's address with a button after it that copies it, for its "…" menu.
+fn host_address(id: SharedString, address: String) -> gpui::Div {
+    div()
         .flex()
         .flex_row()
         .items_center()
         .gap_1()
-        .child(MonoValue::new(address.clone()))
+        .min_w_0()
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .child(MonoValue::new(address.clone())),
+        )
         .child(
             IconButton::new(SharedString::from(format!("{id}-copy")), Icon::Copy)
                 .small()
                 .label(t(M::CopyAddress))
                 .on_click(move |_, _, cx| {
-                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy.clone()))
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(address.clone()))
                 }),
-        );
-    FactLine::row(id)
-        .fact(
-            Fact::icon(
-                Icon::Globe,
-                t(FactMsg::Address),
-                FactValue::element(value, address),
-            )
-            .priority(0),
         )
-        .facts(account)
-        .facts(started)
+}
+
+/// Who is signed in to a host, or that nobody is.
+fn account_fact(core: &CoreEntry) -> Fact {
+    match (&core.saved.username, core.signed_in()) {
+        (Some(username), true) => Fact::icon(
+            Icon::User,
+            t(M::SignedInAs),
+            FactValue::text(sanitize(username, 64)),
+        ),
+        (None, true) => Fact::bare(t(M::SignedIn)),
+        _ => Fact::bare(t(M::NotSignedIn)),
+    }
+    .priority(1)
 }
 
 /// Under a core started directly: Lodestone Core is meant to be run with lodestone_cli,
@@ -2059,71 +2076,21 @@ fn advisory_dialog(servers: &Entity<Servers>, prompt: &AdvisoryPrompt) -> Option
                 )),
             ))
     });
-    // each file Modrinth knows: its project and version on the first line, the file
-    // on the second
+    // each file Modrinth knows, as its project, version and file on one line
     let on_modrinth = (!advisory.on_modrinth.is_empty()).then(|| {
-        const SHOWN: usize = 8;
-        let count = advisory.on_modrinth.len();
-        div()
-            .flex()
-            .flex_col()
-            .gap_1p5()
-            .px_3()
-            .py_2()
-            .rounded(radius::LG)
-            .border_1()
-            .border_color(crate::theme::ink::border())
-            .bg(colors::GRAY_900)
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        small(t(M::AlsoOnModrinth))
-                            .font_weight(weights::BOLD.into())
-                            .text_color(crate::theme::ink::secondary()),
-                    )
-                    .child(CountBadge::new(count as u64)),
+        NameList::new("advisory-on-modrinth")
+            .collapsed_after(5)
+            .group(
+                NameGroup::new(t(M::AlsoOnModrinth)).items(advisory.on_modrinth.iter().map(
+                    |found| {
+                        let project = sanitize(&found.project, 120);
+                        let version = sanitize(&found.version, 64);
+                        NameItem::new(format!("{project} {version}"))
+                            .icon(ItemIcon::Kind(Kind::Mod))
+                            .reason(file_label(&found.path))
+                    },
+                )),
             )
-            .children(
-                advisory
-                    .on_modrinth
-                    .iter()
-                    .take(SHOWN)
-                    .enumerate()
-                    .map(|(i, found)| {
-                        div()
-                            .flex()
-                            .flex_col()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap_2()
-                                    .min_w_0()
-                                    .child(object_name(sanitize(&found.project, 120)))
-                                    .child(VersionTag::new(found.version.clone())),
-                            )
-                            .child(
-                                FactLine::row(("advisory-modrinth-file", i)).fact(
-                                    Fact::new(
-                                        t(FactMsg::File),
-                                        PathText::file(file_label(&found.path)),
-                                    )
-                                    .shrink(),
-                                ),
-                            )
-                    }),
-            )
-            .when(count > SHOWN, |this| {
-                this.child(
-                    small(trn!(P::AndMore, count - SHOWN)).text_color(crate::theme::ink::muted()),
-                )
-            })
     });
     let other_files = other_files(advisory);
     let dialog = Dialog::new(
@@ -2177,17 +2144,8 @@ fn advisory_dialog(servers: &Entity<Servers>, prompt: &AdvisoryPrompt) -> Option
                 )
             })
             .child(
-                paragraph(t(M::OnlyIfYouTrust))
-                    .font_weight(weights::BOLD.into())
-                    .text_color(crate::theme::ink::text()),
-            )
-            .child(
-                small(tr!(
-                    M::AdvisoryTrustNote,
-                    button = t(M::TrustAndInstall),
-                    explanation = trust_explanation()
-                ))
-                .text_color(crate::theme::ink::muted()),
+                small(tr!(M::AdvisoryTrustNote, button = t(M::TrustAndInstall)))
+                    .text_color(crate::theme::ink::muted()),
             ),
     )
     .footer(

@@ -42,6 +42,7 @@ pub fn text(message: M) -> &'static str {
         M::LaunchOptions => "啟動選項",
         M::SharedGameSettings => "共用遊戲設定",
         M::Maintenance => "維護",
+        M::ShareAndCopy => "分享與複製",
         M::Modpack => "模組包",
         M::LinkedServer => "連結的伺服器",
 
@@ -274,7 +275,7 @@ pub fn text(message: M) -> &'static str {
         M::CopyModsUnchecked => "無法在 Modrinth 上檢查以下模組，因此不會複製：{names}。",
         M::CopyOrUncheckMods => "或取消勾選「模組」，不帶模組複製。",
         M::CopySameTarget => {
-            "請選擇其他 Minecraft 版本或載入器。若要原樣複製此實例，請使用「維護」中的「製作副本」。"
+            "請選擇其他 Minecraft 版本或載入器。若要原樣複製此實例，請使用「分享與複製」中的「製作副本」。"
         }
         M::CopyAsStart => "開始複製",
         M::HostOnCore => "在 Lodestone 上架設",
@@ -404,7 +405,7 @@ pub fn text(message: M) -> &'static str {
         M::AddModpackRow => "加入模組包",
         M::AddModpackHint => "實例已有的內容都不會被取代。",
         M::AddModpackServerHint => "用於用戶端模組，例如最佳化模組。{server} 的模組保持不變。",
-        M::AddModpackEllipsis => "加入模組包…",
+        M::AddModpackEllipsis => "加入…",
         M::RemoveAddedModpackNote => "移除此模組包加入的檔案。你修改過的檔案會保留。",
         M::SnapshotsNotChanged => "無法變更快照",
         M::RestoreKeptAsideTitle => "有些檔案妨礙了還原",

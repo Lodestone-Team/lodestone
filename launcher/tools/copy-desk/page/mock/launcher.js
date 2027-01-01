@@ -642,7 +642,7 @@
   }
 
   // ---------- Settings tab ----------
-  const ISEC = [["general", "General"], ["game", "GameAndLoader"], ["modpack", "Modpack"], ["linked", "LinkedServer"], ["java", "JavaAndMemory"], ["launch", "LaunchOptions"], ["shared", "SharedGameSettings"], ["snapshots", "InstanceSnapshots"], ["maint", "Maintenance"]];
+  const ISEC = [["general", "General"], ["game", "GameAndLoader"], ["modpack", "Modpack"], ["linked", "LinkedServer"], ["java", "JavaAndMemory"], ["launch", "LaunchOptions"], ["shared", "SharedGameSettings"], ["snapshots", "InstanceSnapshots"], ["share", "ShareAndCopy"], ["maint", "Maintenance"]];
   const COLORS = ["#59B2F3", "#22c7e0", "#6DD277", "#9be060", "#EFB440", "#f08a40", "#e35d6a", "#ee3fd0", "#a98bf5", "#f2f2f2"];
   const swatches = () => h("div.lx-swatches", h("span.lx-chip", sh("SkinUseSkins")), COLORS.map((c) => h("i", { style: { background: c } })));
   const LOADERS = [["vanilla", "Vanilla", "AboutVanilla", "V", "#4caf50"], ["fabric", "Fabric", "AboutFabric", "F", "#dbd0b4"], ["quilt", "Quilt", "AboutQuilt", "Q", "#8b4fd8"], ["forge", "Forge", "AboutForge", "F", "#2f3a6a"], ["neoforge", "NeoForge", "AboutNeoForge", "N", "#e07a2c"]];
@@ -698,13 +698,14 @@
         h("div.lx-row", h("div.lx-row-main", h("div.lx-row-t", tx("After playing"), sep(), is("BadgeAfterPlaying"), sep(), is("BadgeImported"), sep(), is("BadgePinned")))),
         srow(isp("UnreadableImages", { count: 1 }), is("UnreadableImagesHint"), gbtn(is("DeleteUnreadable")))),
         ctx.state.instSettings === "noSnapshots" ? h("div.lx-muted", is("NoSnapshots")) : null],
-      maint: () => card(
-        srow(is("VerifyGameFiles"), is("VerifyHint"), btn(is("Verify"), { on: () => ctx.set("game", "verifying") }), { below: ctx.state.game === "verifying" ? h("div.lx-srow-hint", is("VerifyStarted")) : null }),
+      share: () => card(
         srow(is("Export"), is("ExportHint"), btn(is("ExportButton"))),
         srow(is("Duplicate"), null, btn(is("Duplicate"))),
         srow(is("CopyAs"), null, btn(is("CopyAsButton"), { on: () => ctx.open("copyAs") })),
         srow(is("HostOnCore"), is("HostHint"), btn(is("HostButton"), { on: () => ctx.open("hostOnCore") })),
-        srow(is("ShareCodeRow"), null, btn(is("ShareButton"), { on: () => ctx.open("shareCode") })),
+        srow(is("ShareCodeRow"), null, btn(is("ShareButton"), { on: () => ctx.open("shareCode") }))),
+      maint: () => card(
+        srow(is("VerifyGameFiles"), is("VerifyHint"), btn(is("Verify"), { on: () => ctx.set("game", "verifying") }), { below: ctx.state.game === "verifying" ? h("div.lx-srow-hint", is("VerifyStarted")) : null }),
         srow(is("DeleteInstance"), is("DeleteHint"), btn(is("DeleteButton"), { kind: "d", on: () => ctx.open("deleteInstance") }))),
     };
     return h("div.lx-snavcol",
@@ -742,6 +743,7 @@
   }
   function coreMenu(ctx, owner) {
     return menu([
+      h("div", { style: { padding: "6px 10px", display: "flex", gap: "10px", alignItems: "center" } }, h("div.lx-grow", sv("TrustedForMods")), toggle(owner, () => { ui.menu = null; ctx.open("trust") })),
       owner ? { label: sv("CopyOwnerApiKey"), icon: "key", on: () => { ui.menu = null; ctx.set("toast", "copiedKey") } } : { label: cm("SignIn"), icon: "user", on: () => { ui.menu = null; ctx.open("addServer", { signin: true }) } },
       { label: cm("Rename"), icon: "pencil" }, owner ? null : { label: cm("SignOut"), icon: "signout" }, { label: cm("Remove"), icon: "trash", danger: true }, "-",
       h("div", { style: { padding: "6px 10px", fontSize: "12.5px", color: "var(--g500)", display: "flex", gap: "6px", alignItems: "center" } }, ic("shield"), sv("CertificatePinned")),
@@ -756,10 +758,9 @@
         h("div", { style: { display: "grid", justifyItems: "center", gap: "6px" } }, pbtn(sv("HostOfferDownload"), null, "dl"), gbtn(sv("HostOfferCoreOnly"))), iconBtn("x")));
     const claimed = st === "claimed";
     const head = h("div.lx-core.lx-core-local", logoMark(true),
-      h("div.lx-grow", h("div.lx-core-k", cm("ThisComputerStart")), h("div.lx-core-n", tx("Peter's Lodestone Core")),
-        h("div.lx-core-s", tx("https://127.0.0.1:16662"), claimed ? [sep(), sv("SignedInAs", { username: "owner_k3m9x" })] : null),
-        h("div.lx-core-s", st === "direct" ? sv("StartedDirectly") : sv("StartedBy", { who: "Lodestone Host" }))),
-      claimed ? [h("span.lx-muted", sv("TrustedForMods")), toggle(true)] : pbtn(sv("ConnectAsOwner"), () => ctx.set("localCore", "claimed")),
+      h("div.lx-grow", h("div.lx-core-n", tx("Peter's Lodestone Core")),
+        claimed ? null : h("div.lx-core-s", tx("https://127.0.0.1:16662"), sep(), st === "direct" ? sv("StartedDirectly") : [sv("StartedBy"), " ", tx("Lodestone Host")])),
+      claimed ? null : pbtn(sv("ConnectAsOwner"), () => ctx.set("localCore", "claimed")),
       h("div", { style: { position: "relative" } }, iconBtn("dots", toggleMenu("core-local"), ""), ui.menu === "core-local" ? coreMenu(ctx, claimed) : null));
     const parts = [head];
     if (st === "direct") parts.push(h("div.lx-core", h("div.lx-grow.lx-muted", sv("DirectNote")), btn(sv("GetLodestoneCli"), { icon: "ext" })));
@@ -845,7 +846,7 @@
       other === "none" ? empty("server", sv("NoOtherCores"), sv("NoServersHint"), [pbtn(sv("AddServer"), () => ctx.open("addServer"), "plus")]) : [
         h("div.lx-corebox", h("div.lx-core", h("span.lx-ibtn", { style: { width: "38px", height: "38px", border: 0, background: "var(--g700)" } }, ic("server")),
           h("div.lx-grow", h("div.lx-core-n", tx("Alex's server box")), h("div.lx-core-s", tx("https://192.168.1.42:16662"), sep(), other === "signedIn" ? sv("SignedInAs", { username: "peter" }) : sv("NotSignedIn"))),
-          h("span.lx-muted", sv("TrustedForMods")), toggle(false, () => ctx.open("trust")), other === "signedIn" ? null : btn(cm("SignIn"), { icon: "user", on: () => ctx.open("addServer", { signin: true }) }),
+          other === "signedIn" ? null : btn(cm("SignIn"), { icon: "user", on: () => ctx.open("addServer", { signin: true }) }),
           h("div", { style: { position: "relative" } }, iconBtn("dots", toggleMenu("core-alex")), ui.menu === "core-alex" ? coreMenu(ctx, false) : null)),
           other === "certificate" ? h("div", { style: { padding: "4px 18px" } }, note(sv("CertUntrustedWarning", { computer: "this Mac" }), "warn", btn(sv("ReviewCertificate"), { sm: true, on: () => ctx.open("certificate") }))) :
             other === "certChanged" ? h("div", { style: { padding: "4px 18px" } }, note(sv("CertChangedWarning"), "err", btn(sv("ReviewNewCertificate"), { sm: true, on: () => ctx.open("certificate", { changed: true }) }))) :
@@ -853,7 +854,7 @@
                 [serverRow(ctx, { name: "Skyblock", ver: "1.21.1", loader: "Fabric 0.16.14", state: "running", players: [1, 10], portTaken: other === "portTaken" }, { magic: "forwarded" }),
                   serverRow(ctx, { name: "Minigames", ver: "1.21.1", loader: "Paper", state: other === "signedIn" ? "stopped" : "hidden", hiddenAddr: true, busy: other === "busy" ? "BusyCreating" : null, busyVars: {} }, { signedIn: other === "signedIn", magic: "forwarded" })]),
         h("div.lx-corebox", h("div.lx-core", h("span.lx-ibtn", { style: { width: "38px", height: "38px", border: 0, background: "var(--g700)" } }, ic("server")),
-          h("div.lx-grow", h("div.lx-core-n", tx("Old laptop")), h("div.lx-core-s", tx("https://old-laptop.local:16662"), sep(), sv("NotSignedIn"))), h("span.lx-muted", sv("TrustedForMods")), toggle(false), btn(cm("SignIn"), { icon: "user" }), iconBtn("dots")),
+          h("div.lx-grow", h("div.lx-core-n", tx("Old laptop")), h("div.lx-core-s", tx("https://old-laptop.local:16662"), sep(), sv("NotSignedIn"))), btn(cm("SignIn"), { icon: "user" }), iconBtn("dots")),
           h("div", { style: { padding: "4px 18px" } }, note(sv("Offline"), "warn")))],
       h("div.lx-hostsec", { style: { marginTop: "18px" } }, h("div.lx-hostsec-h", ic("lan"), h("div.lx-grow", h("div.lx-hostsec-t", sv("OnYourNetwork")), h("div.lx-hostsec-s", sv("OnYourNetworkHint")))),
         S.lan === "looking" ? h("div.lx-srvrow.lx-muted", spinner(), " ", sv("LanLooking")) : S.lan === "none" ? h("div.lx-srvrow.lx-muted", sv("LanNoneMac")) : S.lan === "failed" ? h("div.lx-srvrow", note(sv("LanListenFailed", { error: "Address already in use" }), "err")) :
@@ -1237,10 +1238,11 @@
     const mods = st === "readyMods" || st === "readyLinked";
     return dialog(ctx, sv("JoinFriendTitle"), [
       h("div.lx-scard", h("div", { style: { display: "flex", alignItems: "center", gap: "8px", fontFamily: "Chillax", fontWeight: 600, fontSize: "19px" } }, dot("on"), tx("Creative build")), h("div.lx-muted", sv("SharedBy", { name: "Alex's Lodestone" })),
-        h("div.lx-facts", tx("Host"), tx("Alex's Lodestone"), tx("Game"), tx("Minecraft 1.21.4"), tx("Mods"), mods ? sv("FriendHasMods") : sv("FriendNoMods"), tx("Status"), h("span", sv("StateRunning")), tx("Players"), tx("3 / 20"),
-          tx("Connection"), st === "readyLocal" ? sv("DirectConnection") : sv("ConnectionLocalNetwork"), tx("Ping"), sv("PingMs", { ms: 18 }),
-          sv("Address"), h("span", tx("127.0.0.1:36017 "), btn(cm("Copy"), { sm: true, icon: "copy" })),
-          tx("Instance"), st === "readyLinked" ? h("span", tx("Creative build "), sv("MadeForThisServer")) : mods ? sv("MakesInstanceWithMods") : st === "readyInstance" ? h("span", tx("Latest release "), sv("SameVersion")) : sv("MakesInstance"))),
+        h("div.lx-row-s", tx("Minecraft 1.21.4"), " ", tx("3 / 20")),
+        h("div.lx-row-s", st === "readyLinked" ? h("span", sv("PlayUses"), " ", tx("Creative build "), sv("MadeForThisServer")) : mods ? sv("MakesInstanceWithMods") : st === "readyInstance" ? h("span", sv("PlayUses"), " ", tx("Latest release "), sv("SameVersion")) : sv("MakesInstance"))),
+      h("b", sv("ConnectionDetails")),
+      h("div.lx-facts", tx("Connection"), st === "readyLocal" ? sv("DirectConnection") : sv("ConnectionLocalNetwork"), tx("Ping"), sv("PingMs", { ms: 18 }),
+        sv("Address"), h("span", tx("127.0.0.1:36017 "), btn(cm("Copy"), { sm: true, icon: "copy" }))),
       st === "portTaken" ? note([h("b", sv("FriendPortTaken")), h("div", sv("FriendPortTakenBody")), h("div", sv("AddressNow"), " ", h("span.lx-mono", tx("127.0.0.1:36018"))), h("div", sv("UsualPort"), " ", h("span.lx-mono", tx("25565")))], "warn") : null,
       st === "starting" ? waitBox(sv("FriendStarting")) : null, st === "busy" ? note(sv("FriendInstanceBusy"), "warn") : null,
       h("div.lx-muted", { style: { fontSize: "13px" } }, sv("ConnectionSameComputer"), " ", sv("ConnectionLocalNetwork"), " ", sv("ConnectionIpv6"), " ", sv("ConnectionInternet")),
@@ -1298,7 +1300,7 @@
       h("b", sv("UploadedNotChecked")), card(h("div.lx-row", { style: { minHeight: "40px" } }, h("span.lx-mono", tx("skyblock-core-1.4.jar"))), h("div.lx-row", { style: { minHeight: "40px" } }, h("span.lx-mono", tx("alex-utils.jar")))),
       h("b", sv("AlsoOnModrinth")), h("div.lx-muted", tx("Fabric API, Sodium, Lithium, \u2026"), " ", svp("AndMore", { count: 9 })),
       h("p.lx-muted", sv("ConfigFilesKey"), " 14 ", sv("ScriptFilesKey"), " 2 ", sv("OtherFilesKey"), " 1"), h("p.lx-muted", sv("CanRunCode"), " ", sv("ScriptsNote")),
-      h("b", sv("OnlyIfYouTrust")), h("p.lx-muted", sv("AdvisoryTrustNote", { button: "Trust and install", explanation: "" }))],
+      h("p.lx-muted", sv("AdvisoryTrustNote", { button: "Trust and install" }))],
       [btn(sv("InstallThisTime"), { on: () => ctx.close() }), pbtn(sv("TrustAndInstall"), () => ctx.close()), btn(cm("Cancel"), { on: () => ctx.close() })]),
     differentMods: (ctx) => dialog(ctx, sv("DifferentMods"), [
       card([h("b", tx("Survival SMP")), h("div.lx-muted", tx("Minecraft 1.21.1  Fabric 0.16.14"))]),
@@ -1308,7 +1310,7 @@
     hostOnCore: (ctx) => { const st = ctx.state.host; const eula = h("div", { style: { display: "flex", alignItems: "center", gap: "10px" } }, check(sv("EulaAgree", { url: "https://aka.ms/MinecraftEULA" })), gbtn(sv("ReadEula"), null, "ext"));
       return dialog(ctx, sv("HostTitle"), st === "done" ? [note(sv("HostCreated", { name: "All the mods", core: "Peter's Lodestone Core", port: 25566 }), "ok"), h("p.lx-muted", sv("HostCreatedRelinked", { server: "Old SMP" })), h("span.lx-muted", sv("HostLeftOut"))] :
       st === "progress" ? [h("p.lx-muted", sv("HostIntro", { name: "All the mods" })), waitBox(sv("HostStageSending", { done: "90 MB", total: "180 MB" })), h("div.lx-muted", sv("StageExporting"), " \u00b7 ", sv("HostStageReading"))] :
-      st === "summary" ? [h("div.lx-form", h("span.lx-muted", sv("ServerName")), field("All the mods"), h("span.lx-muted", sv("HostPort")), field("25566")), eula] :
+      st === "summary" ? [h("div.lx-form", h("span.lx-muted", sv("ServerName")), field("All the mods"), h("span.lx-muted", sv("HostPort")), field("25566")), eula, h("b", sv("HostDetails"))] :
       st === "creating" ? [waitBox(sv("StageCreating")), h("p.lx-muted", sv("HostCreatingHint"))] : [
         h("p.lx-muted", sv("HostIntro", { name: "All the mods" })),
         h("div.lx-form", h("span.lx-muted", sv("CoreLabel")), select(tx("Peter's Lodestone Core")), h("span.lx-muted", sv("HostWorlds")), check(tx("Survival island · 182 MB"), true), h("span.lx-muted", sv("Memory")), field("4096 MB")),
@@ -1552,7 +1554,7 @@
   }
 
   // ---------- registration ----------
-  // uses (data-driven keys): sh("Play") sh("TabContent") sh("TabWorlds") sh("Settings") sh("TabLogs") is("General") is("GameAndLoader") is("Modpack") is("LinkedServer") is("JavaAndMemory") is("LaunchOptions") is("SharedGameSettings") is("InstanceSnapshots") is("Maintenance")
+  // uses (data-driven keys): sh("Play") sh("TabContent") sh("TabWorlds") sh("Settings") sh("TabLogs") is("General") is("GameAndLoader") is("Modpack") is("LinkedServer") is("JavaAndMemory") is("LaunchOptions") is("SharedGameSettings") is("InstanceSnapshots") is("ShareAndCopy") is("Maintenance")
   // uses: is("AboutVanilla") is("AboutFabric") is("AboutQuilt") is("AboutForge") is("AboutNeoForge") is("KindRelease") is("KindSnapshot") is("KindBeta") is("KindAlpha") is("KindOther")
   // uses: wd("Survival") wd("Creative") wd("Adventure") wd("Spectator") sv("StateRunning") sv("StateStarting") sv("StateStopping") sv("StateStopped") sv("StateCrashed") sv("StateUnknown") sv("StateHidden") sv("BusyStarting") sv("BusyCreating")
   // uses: sh("InstanceDefaults") sh("SharedGameSettings") sh("General") sh("Skin") sh("Storage") sh("Accounts") sh("Developer")

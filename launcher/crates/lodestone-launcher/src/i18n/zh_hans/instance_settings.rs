@@ -42,6 +42,7 @@ pub fn text(message: M) -> &'static str {
         M::LaunchOptions => "启动选项",
         M::SharedGameSettings => "共享游戏设置",
         M::Maintenance => "维护",
+        M::ShareAndCopy => "分享与复制",
         M::Modpack => "整合包",
         M::LinkedServer => "关联的服务器",
 
@@ -274,7 +275,7 @@ pub fn text(message: M) -> &'static str {
         M::CopyModsUnchecked => "无法在 Modrinth 上检查以下模组，因此不会复制：{names}。",
         M::CopyOrUncheckMods => "或取消勾选“模组”，不带模组复制。",
         M::CopySameTarget => {
-            "请选择其他 Minecraft 版本或加载器。若要原样复制此实例，请使用“维护”中的“创建副本”。"
+            "请选择其他 Minecraft 版本或加载器。若要原样复制此实例，请使用“分享与复制”中的“创建副本”。"
         }
         M::CopyAsStart => "开始复制",
         M::HostOnCore => "在 Lodestone 上托管",
@@ -404,7 +405,7 @@ pub fn text(message: M) -> &'static str {
         M::AddModpackRow => "添加整合包",
         M::AddModpackHint => "实例已有的内容都不会被替换。",
         M::AddModpackServerHint => "用于客户端模组，例如优化模组。{server} 的模组保持不变。",
-        M::AddModpackEllipsis => "添加整合包…",
+        M::AddModpackEllipsis => "添加…",
         M::RemoveAddedModpackNote => "移除该整合包添加的文件。你修改过的文件会保留。",
         M::SnapshotsNotChanged => "无法更改快照",
         M::RestoreKeptAsideTitle => "有些文件妨碍了恢复",
