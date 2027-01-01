@@ -147,7 +147,7 @@ pub fn set_menus(cx: &mut App) {
 /// names the window in the taskbar and Alt-Tab. Elsewhere the system draws the frame.
 pub fn window_options(cx: &App) -> WindowOptions {
     let bounds = Bounds::centered(None, size(px(1100.), px(700.)), cx);
-    WindowOptions {
+    lodestone_ui::offscreen::window(WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         window_min_size: Some(size(px(900.), px(550.))),
         titlebar: Some(gpui::TitlebarOptions {
@@ -159,5 +159,5 @@ pub fn window_options(cx: &App) -> WindowOptions {
         app_owns_titlebar_drag: cfg!(target_os = "macos"),
         app_id: Some("dev.lodestone.host".into()),
         ..Default::default()
-    }
+    })
 }

@@ -48,7 +48,12 @@ fn main() {
     if let Some(link) = link {
         let _ = links.sender().unbounded_send(link);
     }
-    let app = gpui_platform::application().with_assets(Assets);
+    // `--screenshot` takes its picture in the background: no window, no focus.
+    let app = lodestone_ui::offscreen::start(
+        gpui_platform::application(),
+        cfg!(feature = "screenshot") && std::env::args().any(|arg| arg == "--screenshot"),
+    )
+    .with_assets(Assets);
     let sender = links.sender();
     app.on_open_urls(move |urls| {
         for url in urls {

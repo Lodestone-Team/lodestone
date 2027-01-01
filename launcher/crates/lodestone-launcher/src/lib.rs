@@ -182,7 +182,7 @@ pub fn set_menus(cx: &mut App) {
 pub fn window_options(title: &str, width: f32, height: f32, cx: &App) -> WindowOptions {
     let title = SharedString::from(title.to_string());
     let bounds = Bounds::centered(None, size(px(width), px(height)), cx);
-    WindowOptions {
+    lodestone_ui::offscreen::window(WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         window_min_size: Some(size(px(720.), px(480.))),
         titlebar: Some(titlebar(title)),
@@ -190,7 +190,7 @@ pub fn window_options(title: &str, width: f32, height: f32, cx: &App) -> WindowO
         app_id: Some("dev.lodestone.launcher".into()),
         window_decorations: client_decorations_forced().then_some(gpui::WindowDecorations::Client),
         ..Default::default()
-    }
+    })
 }
 
 /// `LODESTONE_LAUNCHER_CLIENT_DECORATIONS=1`, a developer switch: see [`window_options`].
@@ -223,7 +223,8 @@ fn titlebar(title: SharedString) -> gpui::TitlebarOptions {
     }
 }
 
-/// Opens a window with `build` as its root view, and activates the app.
+/// Opens a window with `build` as its root view, and activates the app (`--screenshot`
+/// does neither on screen: see `lodestone_ui::offscreen`).
 ///
 /// With the `screenshot` feature and `--screenshot <file.png>` on the command line,
 /// the window is rendered to that file once it has settled, and the app quits.
@@ -235,7 +236,7 @@ pub fn open_window<V: Render>(
     let window = cx
         .open_window(options, |_, cx| cx.new(build))
         .expect("could not open the launcher window");
-    cx.activate(true);
+    lodestone_ui::offscreen::activate(cx);
 
     // the skin editor's scenes picture the editor's window instead
     #[cfg(feature = "screenshot")]
@@ -380,6 +381,7 @@ mod screenshot {
     /// The native traffic-light buttons are not part of GPUI's scene, so they are
     /// not in the image.
     pub fn capture(window: AnyWindowHandle, path: PathBuf, cx: &mut App) {
+        lodestone_ui::offscreen::keep_drawing(window, cx);
         cx.spawn(async move |cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(1500))

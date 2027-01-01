@@ -34,7 +34,9 @@ fn main() {
     if !screenshot {
         lodestone_host::login_item::refresh();
     }
-    let app = gpui_platform::application().with_assets(Assets);
+    // the picture is taken in the background: no window, no Dock icon, no focus
+    let app = lodestone_ui::offscreen::start(gpui_platform::application(), screenshot)
+        .with_assets(Assets);
     // a click on the Dock icon brings the window back
     app.on_reopen(|cx| cx.dispatch_action(&ShowWindow));
     app.run(move |cx| {
@@ -45,7 +47,9 @@ fn main() {
             return;
         }
         lodestone_host::init(cx);
-        tray::set_dev_dock_icon();
+        if !screenshot {
+            tray::set_dev_dock_icon();
+        }
         let options = lodestone_host::window_options(cx);
         let window: WindowHandle<HostApp> = cx
             .open_window(options, |window, cx| cx.new(|cx| HostApp::new(window, cx)))
@@ -56,7 +60,7 @@ fn main() {
                 .update(cx, |_, window, cx| lodestone_host::app::hide(window, cx))
                 .ok();
         } else {
-            cx.activate(true);
+            lodestone_ui::offscreen::activate(cx);
         }
 
         let show = move |cx: &mut gpui::App| {
@@ -77,7 +81,9 @@ fn main() {
 
         // the menu bar icon
         let (tray_tx, mut tray_rx) = futures::channel::mpsc::unbounded();
-        let tray = tray::install(t(ShellMsg::ShowHost), t(ShellMsg::QuitHost), tray_tx);
+        let tray = (!screenshot)
+            .then(|| tray::install(t(ShellMsg::ShowHost), t(ShellMsg::QuitHost), tray_tx))
+            .flatten();
         cx.spawn(async move |cx| {
             let _tray = tray;
             while let Some(command) = tray_rx.next().await {
@@ -159,14 +165,14 @@ mod screenshot {
             .and_then(|page| page.parse().ok())
             .unwrap_or(1);
         let width = if narrow { 520. } else { 1200. };
-        let options = WindowOptions {
+        let options = lodestone_ui::offscreen::window(WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                 None,
                 size(px(width), px(1000.)),
                 cx,
             ))),
             ..Default::default()
-        };
+        });
         let window = cx
             .open_window(options, |_, cx| {
                 cx.new(|_| {
@@ -178,6 +184,7 @@ mod screenshot {
                 })
             })
             .expect("could not open the gallery window");
+        lodestone_ui::offscreen::keep_drawing(window.into(), cx);
         cx.spawn(async move |cx| {
             cx.background_executor().timer(Duration::from_secs(1)).await;
             let image = gpui::AppContext::update_window(cx, window.into(), |_, window, cx| {
@@ -202,6 +209,7 @@ mod screenshot {
         let Some(path) = arg_after("--screenshot") else {
             return;
         };
+        lodestone_ui::offscreen::keep_drawing(window.into(), cx);
         let wait = arg_after("--wait")
             .and_then(|s| s.parse::<u64>().ok())
             .unwrap_or(10);
