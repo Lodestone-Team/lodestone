@@ -593,10 +593,10 @@
         btn(N("ShareStart"), { v: "primary", icon: "link", on: () => X.set("sharing", "starting") }));
     }
     const stPill = { starting: () => pill(N("ShareStarting"), "grey"), sharing: () => pill(N("ShareSharing"), "green"), reconnecting: () => pill(N("ShareReconnecting"), "yellow") }[sh]();
-    parts.push(h("div.hx-flex", { style: { marginBottom: "14px" } }, stPill, sh === "sharing" ? h("span.hx-muted.hx-small", N("ShareStableLink")) : null));
+    parts.push(h("div.hx-flex", { style: { marginBottom: "14px" } }, sh === "sharing" ? null : stPill));
     const link = sh === "starting" ? input(null, { ph: N("SharePreparing"), mono: true, style: { flex: 1 } }) : input("https://connect.lodestone.cc/j/7KQ2M9XB4D#3f9a….c01d", { mono: true, style: { flex: 1 } });
     parts.push(h("div.hx-flex", tip(link, N("ShareLinkLabel"), { block: true }), btn(N("ShareCopy"), { v: "primary", icon: "copy", dis: sh === "starting" })));
-    parts.push(h("div.hx-muted.hx-small", { style: { margin: "12px 0" } }, N("ShareHowFriendsJoin")));
+    parts.push(h("div.hx-muted.hx-small", { style: { margin: "12px 0" } }, N("ShareHowToJoin"), " ", N("ShareStableLink")));
     if (sh !== "starting") {
       parts.push(h("div.hx-warn-t", { style: { marginBottom: "12px" } }, N("ShareHardNetwork")));
       parts.push(h("div.hx-flex", { style: { marginBottom: "10px" } }, icon("people", 16, "var(--g400)"), h("span", { style: { fontSize: "15.5px" } }, NP("ShareConnected", { count: 2 })), h("span.hx-muted.hx-small", NP("ShareJoins", { count: 3 }))));
@@ -657,8 +657,7 @@
         const on = f.shared;
         const kids = [h("div.hx-srow.hx-col", { style: { gap: "4px" } },
           h("div.hx-between", check(on, I("FriendsShareWith", { name: f.name }), () => { if (f.unverified) X.set("friends", "confirm") }),
-            h("div.hx-flex", h("span.hx-mono.hx-muted.hx-small", tx(f.code)), f.connected ? tag(I("FriendsConnected"), "green") : null, f.unverified ? tag(I("FriendsNotVerified"), "yellow") : null)),
-          h("div.hx-muted.hx-small", { style: { paddingLeft: "28px" } }, I("FriendsMinecraft", { names: f.mc })))];
+            h("div.hx-flex", h("span.hx-mono.hx-muted.hx-small", tx(f.code)), f.connected ? tag(I("FriendsConnected"), "green") : null, f.unverified ? tag(I("FriendsNotVerified"), "yellow") : null, h("span.hx-mono.hx-muted.hx-small", tx(f.mc)))))];
         if (f.unverified && s.friends === "confirm" && inSettings) kids.push(h("div.hx-srow.hx-confirm", h("div.hx-st", I("FriendsConfirmUnverified", { name: f.name })), h("div.hx-sc", btn(I("FriendsShareAnyway"), { sm: true, on: () => X.set("friends", "shared") }), btn(I("FriendsCancel"), { sm: true, on: () => X.set("friends", "shared") }))));
         return kids;
       }));
@@ -673,14 +672,13 @@
     else if (f === "retired") body.push(rows(srow(I("FriendsRetired"), I("FriendsRetiredHint"))));
     else if (f === "off") body.push(rows(srow(I("FriendsOff"), I("FriendsOffHint"))));
     else {
-      const fl = friendList(true);
+      const fl = h("div.hx-card.hx-rows");
       let cert;
       if (f === "cert") cert = srow(I("FriendsCertificateRetired"), I("FriendsCertificateRetiredHint"), btn(I("FriendsCertificateNew"), { sm: true, on: () => X.set("friends", "shared") }));
       else if (f === "certManual") cert = srow(I("FriendsCertificateRetired"), I("FriendsCertificateManual", { path: "~/.lodestone/friends/certificate.json" }));
       else cert = srow(I("FriendsCertificate"), I("FriendsCertificateHint"), btn(I("FriendsCertificateRetire"), { sm: true, on: () => X.open("retire-cert") }));
       fl.append(cert);
       body.push(fl);
-      body.push(h("div.hx-flex.hx-small", f === "error" || f === "cert" || f === "certManual" ? null : h("span.hx-ok-t.hx-flex", { style: { gap: "4px" } }, icon("check", 14), I("FriendsSynced")), h("span.hx-muted", IP("FriendsConnectedCount", { count: 1 }))));
       if (f === "error") body.push(h("div.hx-col.hx-gap4",
         h("div.hx-err-t", I("FriendsOpenFailed", { error: "the friend list is locked" })),
         h("div.hx-err-t", I("FriendsPublishFailed", { name: "Jordan", error: "relay unreachable" })),

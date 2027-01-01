@@ -1054,25 +1054,22 @@ impl OverviewPage {
                 })
                 .collect();
             let friend_count = friends.len();
+            let how_to_join = if share.stable_link {
+                // Chinese sentences have no space between them
+                let first = t(M::ShareHowToJoin);
+                let space = if first.ends_with('.') { " " } else { "" };
+                format!("{first}{space}{}", t(M::ShareStableLink))
+            } else {
+                t(M::ShareHowToJoin).to_string()
+            };
             div()
                 .flex()
                 .flex_col()
                 .gap(px(12.))
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .flex_wrap()
-                        .items_center()
-                        .gap(px(12.))
-                        .child(label(state_text, state_color))
-                        .when(share.stable_link, |this| {
-                            this.child(note(
-                                t(M::ShareStableLink).into(),
-                                lodestone_ui::theme::ink::muted(),
-                            ))
-                        }),
-                )
+                // the link being there says it is shared: only a wait needs words
+                .when(share.state != Some(ShareState::Sharing), |this| {
+                    this.child(div().flex().child(label(state_text, state_color)))
+                })
                 .child(link)
                 .children(removed_note)
                 // the link names its service: say so when it isn't connect.lodestone.cc,
@@ -1080,10 +1077,7 @@ impl OverviewPage {
                 .when_some(share_relay_note(&share), |this, relay| {
                     this.child(note(relay, colors::YELLOW))
                 })
-                .child(note(
-                    t(M::ShareHowToJoin).into(),
-                    lodestone_ui::theme::ink::muted(),
-                ))
+                .child(note(how_to_join, lodestone_ui::theme::ink::muted()))
                 .when_some(share.problem.clone(), |this, problem| {
                     this.child(note(problem, colors::YELLOW))
                 })
@@ -1111,32 +1105,8 @@ impl OverviewPage {
                                 .gap(px(4.))
                                 .child(key_text(t(M::ShareJoins)))
                                 .child(Num::count(share.joins.into())),
-                        ),
-                )
-                .when(friend_count > 0, |this| {
-                    this.child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .rounded(radius::DEFAULT)
-                            .border_1()
-                            .border_color(colors::GRAY_FADED.opacity(30))
-                            .children(friends.into_iter().enumerate().map(|(i, row)| {
-                                div()
-                                    .when(i > 0, |this| {
-                                        this.border_t_1()
-                                            .border_color(colors::GRAY_FADED.opacity(30))
-                                    })
-                                    .child(row)
-                            })),
-                    )
-                })
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .justify_end()
-                        .gap(px(8.))
+                        )
+                        .child(div().flex_1())
                         .child(
                             Button::new("share-new-link", t(M::ShareNewLink))
                                 .variant(ButtonVariant::Secondary)
@@ -1169,6 +1139,24 @@ impl OverviewPage {
                                 })),
                         ),
                 )
+                .when(friend_count > 0, |this| {
+                    this.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .rounded(radius::DEFAULT)
+                            .border_1()
+                            .border_color(colors::GRAY_FADED.opacity(30))
+                            .children(friends.into_iter().enumerate().map(|(i, row)| {
+                                div()
+                                    .when(i > 0, |this| {
+                                        this.border_t_1()
+                                            .border_color(colors::GRAY_FADED.opacity(30))
+                                    })
+                                    .child(row)
+                            })),
+                    )
+                })
                 .into_any_element()
         };
         let friends = self.share_friends(cx);
@@ -1218,13 +1206,15 @@ impl OverviewPage {
     }
 
     /// The friends from the friend list, each to tick to share this server with them
-    /// without a link (as on the Settings tab), or how to add some. `None` while
+    /// without a link, or how to add some, and what went wrong. `None` while
     /// friend sharing isn't set up on this computer (the Settings tab says why).
     fn share_friends(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let sharing = self.state.read(cx).friends.clone()?;
         let phase = sharing.read(cx).phase;
         let rows = crate::pages::friend_sharing::friend_rows(&sharing, &self.uuid, cx);
+        let problem = crate::pages::friend_sharing::problem_row(&sharing, cx);
         let none = match phase {
+            Phase::Ready | Phase::Failed if problem.is_some() => false,
             Phase::Ready if rows.is_empty() => true,
             Phase::Ready => false,
             Phase::NeedsLauncher => true,
@@ -1250,7 +1240,7 @@ impl OverviewPage {
                         .rounded(radius::DEFAULT)
                         .border_1()
                         .border_color(colors::GRAY_FADED.opacity(30))
-                        .children(rows.into_iter().enumerate().map(|(i, row)| {
+                        .children(problem.into_iter().chain(rows).enumerate().map(|(i, row)| {
                             div()
                                 .when(i > 0, |this| {
                                     this.border_t_1()

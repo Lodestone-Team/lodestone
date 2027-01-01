@@ -252,7 +252,7 @@ pub fn text(message: M) -> &'static str {
         M::ModsIncompatibleBody => "Il risque de faire planter le serveur.",
         M::FriendsTitle => "Amis",
         M::FriendsLead => {
-            "Les amis ajoutés dans Lodestone Launcher voient les serveurs que vous partagez avec eux et les rejoignent sans lien."
+            "Choisissez avec qui partager ce serveur dans sa Vue d’ensemble, sous Partager."
         }
         M::FriendsAddInLauncher => "Ajoutez des amis dans Lodestone Launcher",
         M::FriendsAddInLauncherHint => {
@@ -261,9 +261,6 @@ pub fn text(message: M) -> &'static str {
         M::FriendsLoading => "Chargement de vos amis…",
         M::FriendsShareWith => "Partager ce serveur",
         M::FriendsNotVerified => "Non vérifié",
-        M::FriendsMinecraft => {
-            "Ajoutés à la liste blanche quand vous partagez, si le serveur l’a activée."
-        }
         M::FriendsWhitelisted => "Ajouté à la liste blanche du serveur",
         M::FriendsWhitelistFailed => {
             "Impossible de les ajouter à la liste blanche du serveur : {error}"
@@ -277,7 +274,6 @@ pub fn text(message: M) -> &'static str {
         M::FriendsPublishFailedAll => "Impossible de prévenir vos amis de ce core : {error}",
         M::FriendsRetry => "Réessayer",
         M::FriendsRetrying => "Lodestone Host réessaie chaque minute.",
-        M::FriendsSynced => "Liste d’amis synchronisée",
         M::FriendsRetired => "Votre identité d’ami a été retirée",
         M::FriendsRetiredHint => {
             "Ce core ne partage plus avec personne. Pour recommencer, choisissez un nouveau nom dans la section Amis de Lodestone Launcher, puis ajoutez de nouveau vos amis."
@@ -317,7 +313,6 @@ pub fn text(message: M) -> &'static str {
         M::ModpackRecorded => "Enregistré",
         M::ModsThisVersion => "Cette version",
         M::ModsThisServer => "Ce serveur",
-        M::FriendsMinecraftKey => "Comptes Minecraft",
         M::FriendsShared => "Partagé",
         M::EventStateLead => "Le serveur est maintenant",
     }
@@ -342,7 +337,6 @@ pub fn plural(message: P) -> [&'static str; 2] {
         P::ModpackReplaced => ["{count} fichier remplacé", "{count} fichiers remplacés"],
         P::ModpackRemoved => ["{count} fichier supprimé", "{count} fichiers supprimés"],
         P::ModpackMoreChanges => ["et {count} autre", "et {count} autres"],
-        P::FriendsConnectedCount => ["{count} ami connecté", "{count} amis connectés"],
         P::ModsNeededBy => ["Requis par {count} mod", "Requis par {count} mods"],
         P::ModsResultInstalled => ["{count} mod installé", "{count} mods installés"],
         P::ModsResultRemoved => ["{count} fichier supprimé", "{count} fichiers supprimés"],

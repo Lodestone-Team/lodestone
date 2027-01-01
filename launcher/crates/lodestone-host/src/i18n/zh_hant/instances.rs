@@ -189,7 +189,7 @@ pub fn text(message: M) -> &'static str {
         M::ShareTitle => "分享",
         M::ShareFriendsHeading => "你的好友",
         M::ShareFriendsNote => {
-            "不需要連結。伺服器執行時，他們會在 Lodestone Launcher 中你的名字下看到這個伺服器。"
+            "伺服器執行時，他們會在 Lodestone Launcher 中看到它，不需要連結。如果開啟了白名單，分享時會將他們加入。"
         }
         M::ShareFriendsNone => {
             "在 Lodestone Launcher 中新增好友（Lodestone Host 頁面的「好友」），即可不用連結與他們分享。"

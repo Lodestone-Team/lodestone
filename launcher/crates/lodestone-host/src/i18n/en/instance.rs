@@ -235,7 +235,7 @@ crate::i18n::messages! {
         ModsIncompatibleBody = "It may crash the server.",
         /// The Settings tab's Friends section (launcher/docs/friends.md).
         FriendsTitle = "Friends",
-        FriendsLead = "Friends you added in Lodestone Launcher see the servers you share with them, and join without a link.",
+        FriendsLead = "Choose who to share this server with on its Overview, under Share.",
         FriendsAddInLauncher = "Add friends in Lodestone Launcher",
         FriendsAddInLauncherHint = "Lodestone Launcher on this computer keeps your friend list.",
         FriendsLoading = "Loading your friends…",
@@ -243,8 +243,6 @@ crate::i18n::messages! {
         FriendsShareWith = "Share this server",
         /// The two haven't compared safety codes in Lodestone Launcher.
         FriendsNotVerified = "Not verified",
-        /// Under a friend to share with: {names} are their Minecraft accounts.
-        FriendsMinecraft = "Added to the whitelist when you share, if the server has it on.",
         /// A toast after sharing: {names} are Minecraft player names.
         FriendsWhitelisted = "Added to the server’s whitelist",
         /// {name} is a friend's name, {error} what went wrong.
@@ -257,8 +255,6 @@ crate::i18n::messages! {
         FriendsRetry = "Try again",
         /// Under a failure: the Host tries again by itself.
         FriendsRetrying = "Lodestone Host tries again every minute.",
-        /// This core has the friend list as it is now.
-        FriendsSynced = "Friend list synced",
         /// The person retired their friend identity in Lodestone Launcher.
         FriendsRetired = "Your friend identity was retired",
         FriendsRetiredHint = "This core no longer shares with anyone. To start again, choose a new name in Lodestone Launcher's Friends section, then add your friends again.",
@@ -303,8 +299,6 @@ crate::i18n::messages! {
         ModsThisVersion = "This version",
         /// A column: what the server runs.
         ModsThisServer = "This server",
-        /// A key before a friend's Minecraft accounts.
-        FriendsMinecraftKey = "Minecraft accounts",
         /// A badge: the server is shared with the friend.
         FriendsShared = "Shared",
         /// Before the server's new state, a badge.
@@ -321,7 +315,6 @@ crate::i18n::messages! {
         ModpackReplaced = ("{count} file replaced", "{count} files replaced"),
         ModpackRemoved = ("{count} file removed", "{count} files removed"),
         ModpackMoreChanges = ("and {count} more", "and {count} more"),
-        FriendsConnectedCount = ("{count} friend connected now", "{count} friends connected now"),
         /// A tooltip's heading, over the names of the mods that need this one, one a line.
         ModsNeededBy = ("Needed by {count} mod", "Needed by {count} mods"),
         /// A toast's heading over mod names, one a line.

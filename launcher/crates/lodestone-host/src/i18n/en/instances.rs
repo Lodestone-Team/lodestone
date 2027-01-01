@@ -195,7 +195,7 @@ crate::i18n::messages! {
         ShareTitle = "Share",
         /// Above the friends to tick on the Overview's "Share".
         ShareFriendsHeading = "Your friends",
-        ShareFriendsNote = "No link needed. They see this server in Lodestone Launcher, under your name, while it runs.",
+        ShareFriendsNote = "They see this server in Lodestone Launcher while it runs, no link needed. If its whitelist is on, sharing adds them to it.",
         /// When there are no friends to tick yet.
         ShareFriendsNone = "Add friends in Lodestone Launcher (Lodestone Host page, Friends) to share with them without a link.",
         /// Above the invite link part, under the friends.

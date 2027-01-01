@@ -215,15 +215,12 @@ pub fn text(message: M) -> &'static str {
         M::ModsInstallAnyway => "仍然安装",
         M::ModsIncompatibleBody => "它可能会导致服务器崩溃。",
         M::FriendsTitle => "好友",
-        M::FriendsLead => {
-            "你在 Lodestone Launcher 中添加的好友可以看到你与他们共享的服务器，无需链接即可加入。"
-        }
+        M::FriendsLead => "在服务器“概览”页的“共享”中选择与谁共享此服务器。",
         M::FriendsAddInLauncher => "在 Lodestone Launcher 中添加好友",
         M::FriendsAddInLauncherHint => "这台电脑上的 Lodestone Launcher 保存你的好友列表。",
         M::FriendsLoading => "正在加载好友…",
         M::FriendsShareWith => "共享此服务器",
         M::FriendsNotVerified => "未验证",
-        M::FriendsMinecraft => "共享时会加入白名单（如果服务器开启了白名单）。",
         M::FriendsWhitelisted => "已加入服务器白名单",
         M::FriendsWhitelistFailed => "无法将其加入服务器白名单：{error}",
         M::FriendsConnected => "已连接",
@@ -233,7 +230,6 @@ pub fn text(message: M) -> &'static str {
         M::FriendsPublishFailedAll => "无法通知好友此核心：{error}",
         M::FriendsRetry => "重试",
         M::FriendsRetrying => "Lodestone Host 每分钟会自动重试。",
-        M::FriendsSynced => "好友列表已同步",
         M::FriendsRetired => "你的好友身份已停用",
         M::FriendsRetiredHint => {
             "此核心不再与任何人共享。要重新开始，请在 Lodestone Launcher 的好友部分选择一个新名字，然后重新添加好友。"
@@ -273,7 +269,6 @@ pub fn text(message: M) -> &'static str {
         M::ModpackRecorded => "记录于",
         M::ModsThisVersion => "此版本",
         M::ModsThisServer => "此服务器",
-        M::FriendsMinecraftKey => "Minecraft 账户",
         M::FriendsShared => "已共享",
         M::EventStateLead => "服务器现在",
     }
@@ -295,7 +290,6 @@ pub fn plural(message: P) -> [&'static str; 2] {
         P::ModpackReplaced => ["已替换 {count} 个文件", "已替换 {count} 个文件"],
         P::ModpackRemoved => ["已删除 {count} 个文件", "已删除 {count} 个文件"],
         P::ModpackMoreChanges => ["还有 {count} 个", "还有 {count} 个"],
-        P::FriendsConnectedCount => ["{count} 位好友已连接", "{count} 位好友已连接"],
         P::ModsNeededBy => ["{count} 个模组需要它", "{count} 个模组需要它"],
         P::ModsResultInstalled => ["已安装 {count} 个模组", "已安装 {count} 个模组"],
         P::ModsResultRemoved => ["已移除 {count} 个文件", "已移除 {count} 个文件"],

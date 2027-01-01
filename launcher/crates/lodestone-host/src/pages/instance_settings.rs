@@ -1296,7 +1296,7 @@ impl Render for InstanceSettingsPage {
             query.add_found(1);
             sections.push((
                 t(M::FriendsTitle).into(),
-                crate::pages::friend_sharing::section_for(&friends, &self.uuid, cx),
+                crate::pages::friend_sharing::section_for(&friends, cx),
             ));
         }
         if let Some(pack) = self.pack_section(&query, cx) {

@@ -1,6 +1,7 @@
-//! The Friends section of an instance's Settings tab: who it's shared with, among the
-//! friends added in Lodestone Launcher ([`crate::friends`]). Nothing is shared by
-//! default; each friend has a box to tick.
+//! Sharing with the friends added in Lodestone Launcher ([`crate::friends`]): the rows to
+//! tick on an instance's Overview ([`friend_rows`]), and the Friends section of its
+//! Settings tab, which holds what goes with them (what went wrong, and the core's friend
+//! certificate). Nothing is shared by default.
 
 use gpui::{
     AnyElement, App, Entity, IntoElement, ParentElement, SharedString, Styled, div, prelude::*,
@@ -15,11 +16,11 @@ use lodestone_ui::{
 
 use crate::{
     friends::{FriendSharing, Phase, Renew, is_connected, is_shared},
-    i18n::{InstanceMsg as M, InstancePlural as P, t, trn},
+    i18n::{InstanceMsg as M, t},
 };
 
-/// The section for the instance `instance`.
-pub fn section_for(sharing: &Entity<FriendSharing>, instance: &str, cx: &App) -> AnyElement {
+/// The Settings tab's section. The friends to share with are on the Overview only.
+pub fn section_for(sharing: &Entity<FriendSharing>, cx: &App) -> AnyElement {
     let model = sharing.read(cx);
     let mut rows: Vec<AnyElement> = Vec::new();
     if let Some(error) = &model.error {
@@ -49,54 +50,26 @@ pub fn section_for(sharing: &Entity<FriendSharing>, instance: &str, cx: &App) ->
                 .hint(t(M::FriendsOffHint))
                 .into_any_element(),
         ),
-        Phase::Failed => {}
-        Phase::Ready => rows.extend(friend_rows(sharing, instance, cx)),
+        Phase::Failed | Phase::Ready => {}
     }
     if matches!(model.phase, Phase::Ready | Phase::NeedsLauncher) {
         rows.extend(certificate_rows(sharing, model));
     }
-    let connected = model
-        .rows
-        .iter()
-        .filter(|f| model.phase == Phase::Ready && is_connected(model.core.as_ref(), &f.key))
-        .count();
-    let synced = model.synced && model.error.is_none() && model.phase == Phase::Ready;
     section(t(M::FriendsTitle), Some(t(M::FriendsLead).into()))
         .child(card(rows))
-        .when(synced || connected > 0, |this| {
-            // whether the core has the friend list as it is now (removals reach it
-            // only through the Host), and who is playing
-            this.child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .flex_wrap()
-                    .gap_x(px(12.))
-                    .text_size(text::SMALL)
-                    .text_color(ink::muted())
-                    .when(synced, |this| {
-                        this.child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .gap(px(4.))
-                                .text_color(colors::GREEN)
-                                .child(Icon::Check.render(px(12.), colors::GREEN))
-                                .child(t(M::FriendsSynced)),
-                        )
-                    })
-                    .when(connected > 0, |this| {
-                        this.child(trn!(P::FriendsConnectedCount, connected))
-                    }),
-            )
-        })
         .into_any_element()
+}
+
+/// What went wrong with friend sharing, with Try again, for the Overview's "Share".
+pub fn problem_row(sharing: &Entity<FriendSharing>, cx: &App) -> Option<AnyElement> {
+    let model = sharing.read(cx);
+    let error = model.error.clone()?;
+    Some(error_row(sharing, error, model.retries_by_itself()))
 }
 
 /// One row per friend, each with "Share this server with <name>" (and the warning
 /// before a first share with a friend whose codes weren't compared), while friend
-/// sharing is ready; nothing otherwise. Also on the Overview's "Share".
+/// sharing is ready; nothing otherwise. On the Overview's "Share".
 pub fn friend_rows(sharing: &Entity<FriendSharing>, instance: &str, cx: &App) -> Vec<AnyElement> {
     let model = sharing.read(cx);
     let mut rows: Vec<AnyElement> = Vec::new();
@@ -162,6 +135,17 @@ pub fn friend_rows(sharing: &Entity<FriendSharing>, instance: &str, cx: &App) ->
                         .id(SharedString::from(format!("friend-name-{}", friend.key))),
                 )
                 .child(tags)
+                // their Minecraft accounts, which sharing puts on the whitelist
+                .children(minecraft.iter().enumerate().map(|(index, name)| {
+                    lodestone_ui::components::ObjectChip::new(name.to_string())
+                        .icon(Icon::User)
+                        .mono()
+                        .muted()
+                        .id(SharedString::from(format!(
+                            "friend-{}-player-{index}",
+                            friend.key
+                        )))
+                }))
                 .child(div().flex_1())
                 .child(
                     Checkbox::new(
@@ -172,42 +156,6 @@ pub fn friend_rows(sharing: &Entity<FriendSharing>, instance: &str, cx: &App) ->
                     .disabled(pending.is_some())
                     .on_change(on_change),
                 )
-                // their Minecraft accounts, which sharing puts on the whitelist
-                .when(!minecraft.is_empty(), |this| {
-                    this.child(
-                        div()
-                            .w_full()
-                            .flex()
-                            .flex_col()
-                            .gap(px(4.))
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .flex_wrap()
-                                    .items_center()
-                                    .gap(px(6.))
-                                    .child(lodestone_ui::components::readable::key_text(t(
-                                        M::FriendsMinecraftKey,
-                                    )))
-                                    .children(minecraft.iter().enumerate().map(|(index, name)| {
-                                        lodestone_ui::components::ObjectChip::new(name.to_string())
-                                            .icon(lodestone_ui::components::Icon::User)
-                                            .mono()
-                                            .id(SharedString::from(format!(
-                                                "friend-{}-player-{index}",
-                                                friend.key
-                                            )))
-                                    })),
-                            )
-                            .child(
-                                div()
-                                    .text_size(text::SMALL)
-                                    .text_color(ink::muted())
-                                    .child(t(M::FriendsMinecraft)),
-                            ),
-                    )
-                })
                 .into_any_element(),
         );
         if model

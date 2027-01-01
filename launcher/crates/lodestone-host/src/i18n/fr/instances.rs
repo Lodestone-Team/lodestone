@@ -213,7 +213,7 @@ pub fn text(message: M) -> &'static str {
         M::ShareTitle => "Partager",
         M::ShareFriendsHeading => "Vos amis",
         M::ShareFriendsNote => {
-            "Pas besoin de lien. Ils voient ce serveur dans Lodestone Launcher, sous votre nom, tant qu’il tourne."
+            "Ils voient ce serveur dans Lodestone Launcher tant qu’il tourne, sans lien. Si la liste blanche est activée, le partage les y ajoute."
         }
         M::ShareFriendsNone => {
             "Ajoutez des amis dans Lodestone Launcher (page Lodestone Host, Amis) pour partager avec eux sans lien."
