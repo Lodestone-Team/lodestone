@@ -98,14 +98,9 @@
 
     <main class="hero">
       <img class="product-mark" src="/host/images/icon.svg" alt="Lodestone Host" width="140" height="140" />
-      <!-- build.mjs replaces 100k+ with the current count (see stats.mjs). -->
-      <p class="eyebrow">
-        <span class="eyebrow-stat"><span data-core-downloads>100k+</span></span>
-        downloads
-      </p>
       <h1><span class="phrase">Your Minecraft server,</span> <span class="phrase">on your own machine.</span></h1>
       <p class="lede">
-        Why pay for server hosting when you already have a powerful gaming PC? We certainly don't want to do that!<br />Lodestone Host is a free, open source
+        Why pay for server hosting when you already have a powerful gaming PC? Lodestone Host is a free, open source
         server manager: start a server from a modpack, add mods from Modrinth, and play with friends without port
         forwarding.
       </p>
@@ -146,6 +141,9 @@
             data-all-downloads
             >All downloads</a
           >
+          <span aria-hidden="true">·</span>
+          <!-- build.mjs replaces 100k+ with the current count (see stats.mjs). -->
+          <span><span data-core-downloads>100k+</span> downloads</span>
         </p>
       </div>
 
@@ -189,7 +187,7 @@
           </li>
           <li>
             <h3>No Docker needed</h3>
-            <p>One click install, that's it!</p>
+            <p>It installs in one click.</p>
           </li>
           <li>
             <h3>Java, sorted</h3>

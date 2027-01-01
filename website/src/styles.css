@@ -249,7 +249,7 @@ main {
 .mark-label {
   display: grid;
   justify-items: center;
-  margin: 0 0 20px;
+  margin: 0 0 28px;
   font-size: 15px;
   font-weight: 600;
 }
@@ -303,36 +303,6 @@ main {
 }
 
 
-.eyebrow {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin: 0 0 22px;
-  padding: 6px 14px;
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  background: rgba(20, 23, 26, 0.75);
-  backdrop-filter: blur(8px);
-  color: var(--text-muted);
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.eyebrow-dot {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--text-faint);
-}
-
-.eyebrow-stat {
-  color: var(--mint);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
 h1,
 h2,
 h3 {
@@ -351,15 +321,8 @@ h1 .phrase {
   display: inline-block;
 }
 
-/* The second line takes a soft version of the gem's colors. */
-h1 .phrase + .phrase {
-  background: linear-gradient(100deg, #86dcb6, #93b9e8);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
 .lede {
+  text-wrap: balance;
   margin: 18px 0 0;
   max-width: 44ch;
   color: var(--text-muted);
@@ -372,6 +335,13 @@ h1 .phrase + .phrase {
   justify-content: center;
   gap: 12px;
   margin-top: 30px;
+}
+
+.hero-note {
+  margin: 20px 0 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
 }
 
 .button {
@@ -424,13 +394,10 @@ h1 .phrase + .phrase {
 }
 
 .section-title {
-  margin: 0 0 20px;
-  color: var(--text-faint);
-  font-family: 'Satoshi', system-ui, sans-serif;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  margin: 0 0 24px;
+  font-size: clamp(28px, 3.2vw, 36px);
+  line-height: 1.1;
+  letter-spacing: -0.01em;
 }
 
 .grid {
@@ -516,15 +483,6 @@ h1 .phrase + .phrase {
   color: var(--green);
 }
 
-.kicker {
-  margin: 0;
-  color: var(--text-faint);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
 .card h3 {
   margin: 0;
   font-size: clamp(24px, 2.4vw, 30px);
@@ -536,11 +494,6 @@ h1 .phrase + .phrase {
   margin: 10px 0 0;
   max-width: 46ch;
   color: var(--text-muted);
-}
-
-.card .kicker {
-  margin: 0;
-  line-height: 1;
 }
 
 .card-links {
@@ -674,8 +627,6 @@ h1 .phrase + .phrase {
   color: var(--text-faint);
   font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .servers-online {
@@ -683,8 +634,6 @@ h1 .phrase + .phrase {
   align-items: center;
   gap: 8px;
   color: var(--text-muted);
-  letter-spacing: 0;
-  text-transform: none;
   font-weight: 500;
 }
 
@@ -886,10 +835,8 @@ h1 .phrase + .phrase {
   gap: 10px;
   margin: 0 0 16px;
   color: var(--mint);
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
 }
 
 .together-kicker .card-icon-connect {
@@ -907,6 +854,7 @@ h1 .phrase + .phrase {
 }
 
 .together-lede {
+  text-wrap: balance;
   margin: 16px 0 0;
   max-width: 46ch;
   color: var(--text-muted);
