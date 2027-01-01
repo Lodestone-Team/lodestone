@@ -173,6 +173,7 @@ pub fn apply(scene: &str, servers: &mut Servers, cx: &mut Context<Servers>) {
     match scene {
         "servers-friend-list-online"
         | "servers-friend-list-online-menu"
+        | "servers-friend-list-online-new-computer"
         | "servers-friend-list-settings"
         | "servers-friend-list-online-turn-off" => {
             let mut lou = friend(0x55, "Lou", FriendStatus::Active, true);
@@ -209,7 +210,7 @@ pub fn apply(scene: &str, servers: &mut Servers, cx: &mut Context<Servers>) {
             ];
             let turning_off = scene.ends_with("turn-off");
             match scene {
-                "servers-friend-list-online" => {}
+                "servers-friend-list-online" | "servers-friend-list-online-new-computer" => {}
                 "servers-friend-list-online-menu" => {
                     let alex = uuid::Uuid::from_bytes([0xc1; 16]).simple();
                     let row = format!("online-friend-{alex}");
@@ -218,6 +219,9 @@ pub fn apply(scene: &str, servers: &mut Servers, cx: &mut Context<Servers>) {
                 _ => servers.open_friend_settings(cx),
             }
             servers.preview_online(players, &key(0x11), turning_off);
+            if scene.ends_with("new-computer") {
+                servers.preview_new_computer(uuid::Uuid::from_bytes([0xc1; 16]));
+            }
         }
         "servers-friend-list-empty" => {
             servers.preview_friend_list(base("", Vec::new()));

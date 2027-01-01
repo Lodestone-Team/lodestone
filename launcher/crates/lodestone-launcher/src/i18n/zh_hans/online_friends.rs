@@ -15,6 +15,7 @@ pub fn text(message: M) -> &'static str {
         M::Failed => "无法连接：{error}",
         M::NamePlaceholder => "Minecraft 名字或好友链接",
         M::NoSuchPlayer => "没有叫 {name} 的 Minecraft 玩家。",
+        M::NewComputer => "添加了一台新电脑。如果觉得可疑，请向对方确认。",
         M::RequestTo => "向 {name} 发送请求",
         M::NoAccount => "{name} 还没有开启“通过 Minecraft 名字加好友”。请发送好友链接。",
         M::Yourself => "这是你自己。",

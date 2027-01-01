@@ -655,6 +655,9 @@ impl Servers {
             .friends
             .iter()
             .find_map(|f| list.snapshot.name_clashes.get(&f.key));
+        let new_computer = person
+            .player
+            .filter(|player| self.online.has_new_computer(player));
         let menu = self.person_menu(&id, person, cx);
         row()
             .flex_col()
@@ -692,6 +695,31 @@ impl Servers {
                     .child(self.row_menu(id.clone(), person.name.clone(), menu, cx)),
             )
             .children(clash.map(|names| same_name(names).pl(px(44.))))
+            .children(new_computer.map(|player| {
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_3()
+                    .pl(px(44.))
+                    .child(
+                        note(t(M::NewComputer))
+                            .flex_1()
+                            .min_w_0()
+                            .text_color(colors::YELLOW),
+                    )
+                    .child(
+                        Button::new(
+                            SharedString::from(format!("{id}-new-computer")),
+                            t(CommonMsg::Ok),
+                        )
+                        .size(ButtonSize::Slim)
+                        .variant(ButtonVariant::Ghost)
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.seen_new_computer(player, cx)),
+                        ),
+                    )
+            }))
             .when(expanded, |this| {
                 this.child(self.friend_servers_panel(person, &id, cx))
             })

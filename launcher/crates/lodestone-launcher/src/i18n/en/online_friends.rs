@@ -22,6 +22,8 @@ crate::i18n::messages! {
         NamePlaceholder = "Minecraft name or friend link",
         /// {name} is what the person typed.
         NoSuchPlayer = "There's no Minecraft player called {name}.",
+        /// Under a friend by Minecraft name whose launcher connected from another computer, with OK.
+        NewComputer = "Added a new computer. If that seems odd, ask them about it.",
         /// In the menu of a friend by link. {name} is the Minecraft name their launcher gave; nobody checked it.
         RequestTo = "Send request to {name}",
         /// {name} is a Minecraft name.

@@ -67,6 +67,23 @@ struct Pairs {
     /// The codes of the open links made for friends.
     #[serde(default)]
     links: BTreeMap<Uuid, String>,
+    /// Friends who got another computer, until the person has seen it: the only sign of
+    /// a key that isn't the friend's, for friends who have no safety code to compare.
+    #[serde(default)]
+    new_computers: BTreeSet<Uuid>,
+}
+
+impl Pairs {
+    /// Notes that one of `friend`'s computers is on the friend list, `new` when it
+    /// wasn't before. One known before keeps who put it there.
+    fn paired(&mut self, friend: Uuid, key: String, new: bool) {
+        let keys = self.friends.entry(friend).or_default();
+        if new && !keys.is_empty() && !keys.contains_key(&key) {
+            self.new_computers.insert(friend);
+        }
+        let made = keys.entry(key).or_insert(new);
+        *made |= new;
+    }
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -868,6 +885,7 @@ impl Servers {
             .into_iter()
             .partition(|(uuid, _)| friends.contains(uuid));
         pairs.friends = kept;
+        pairs.new_computers.retain(|uuid| friends.contains(uuid));
         let codes: Vec<String> = pairs
             .links
             .iter()
@@ -887,6 +905,23 @@ impl Servers {
                 self.friend_remove(key, cx).detach();
             }
         }
+    }
+
+    /// "OK" on a friend's new computer.
+    pub(super) fn seen_new_computer(&mut self, friend: Uuid, cx: &mut Context<Self>) {
+        if let Some(pairs) = self.online.pairs_mut() {
+            pairs.new_computers.remove(&friend);
+        }
+        if !self.preview {
+            self.online.save();
+        }
+        cx.notify();
+    }
+
+    /// Alex, online in the screenshots, got another computer.
+    #[cfg(feature = "screenshot")]
+    pub fn preview_new_computer(&mut self, friend: Uuid) {
+        self.online.paired(friend, "another".into(), true);
     }
 
     /// Made-up friends, for the offscreen screenshots: one of each kind. The one online
@@ -999,13 +1034,15 @@ impl OnlineFriends {
         Some(self.saved.pairs.entry(self.account?).or_default())
     }
 
-    /// Notes that one of `friend`'s computers is on the friend list. One known before
-    /// keeps who put it there.
     fn paired(&mut self, friend: Uuid, key: String, new: bool) -> Option<()> {
-        let keys = self.pairs_mut()?.friends.entry(friend).or_default();
-        let made = keys.entry(key).or_insert(new);
-        *made |= new;
+        self.pairs_mut()?.paired(friend, key, new);
         Some(())
+    }
+
+    /// Whether to say that this friend got another computer.
+    pub fn has_new_computer(&self, friend: &Uuid) -> bool {
+        self.pairs()
+            .is_some_and(|pairs| pairs.new_computers.contains(friend))
     }
 
     /// The pairings are of this person key; those of a retired one are void.
@@ -1131,6 +1168,22 @@ async fn stay_online(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn says_when_a_friend_gets_another_computer() {
+        let friend = Uuid::from_bytes([1; 16]);
+        let mut pairs = Pairs::default();
+        let mut says = |key: &str, new| {
+            pairs.new_computers.clear();
+            pairs.paired(friend, key.into(), new);
+            pairs.new_computers.contains(&friend)
+        };
+        assert!(!says("first", true));
+        assert!(!says("first", true), "paired again");
+        assert!(!says("by link", false), "on the friend list before");
+        assert!(says("second", true));
+        assert!(!says("second", false));
+    }
+
     /// An account friend can name anyone's key as their computer's, so an entry that was
     /// there before is theirs only if it says so too.
     #[test]

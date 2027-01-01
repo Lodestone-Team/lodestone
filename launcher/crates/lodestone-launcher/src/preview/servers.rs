@@ -108,6 +108,7 @@ pub const SCENES: &[&str] = &[
     "servers-friend-list-lan-off",
     "servers-friend-list-online",
     "servers-friend-list-online-menu",
+    "servers-friend-list-online-new-computer",
     "servers-friend-list-online-turn-off",
     "servers-friend-list-settings",
 ];

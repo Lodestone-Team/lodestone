@@ -806,6 +806,7 @@
       h("div", { style: { padding: "0 18px 12px" } }, note(flp("AnsweredTimes", { count: 2 }), "warn"), h("div", { style: { color: "var(--yellow)" } }, fl("SameName", { names: "Alex" }))));
     rows.push(friendRow(ic("user"), tx("RobinHood_7"), of("WantsToBeFriends"), gbtn(of("Decline")), pbtn(of("Accept"))),
       friendRow(dot("on"), tx("Alex"), [of("Online"), sep(), tx("Alex's PC")], gbtn(fl("Servers")), fmenu("Alex", { byName: true })),
+      h("div.lx-srvrow", { style: { paddingLeft: "46px", color: "var(--yellow)" } }, h("div.lx-grow", of("NewComputer")), gbtn(cm("Ok"))),
       h("div", { style: { padding: "6px 18px 12px 46px", background: "var(--g875)" } },
         h("div.lx-srvrow", { style: { padding: "6px 0" } }, dot("on"), h("div.lx-grow", h("div", tx("Creative build")), h("div.lx-row-s", tx("1.21.4"), sep(), svp("Players", { count: 3 }))), pbtn(sv("Play"), () => ctx.open("joinFriend"))),
         h("div.lx-srvrow", { style: { padding: "6px 0" } }, dot("on"), h("div.lx-grow", h("div", tx("Alex - Island "), badge(fl("OpenNow"), "green")), h("div.lx-row-s", fl("LanNeedsMicrosoft"), " ", fl("LanModded"))), pbtn(sv("Play"), () => ctx.open("joinFriend"))),

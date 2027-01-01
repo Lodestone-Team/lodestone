@@ -17,6 +17,7 @@ pub fn text(message: M) -> &'static str {
         M::Failed => "Connexion impossible\u{a0}: {error}",
         M::NamePlaceholder => "Nom Minecraft ou lien d’ami",
         M::NoSuchPlayer => "Aucun joueur Minecraft ne s’appelle {name}.",
+        M::NewComputer => "A ajouté un nouvel ordinateur. Si cela vous étonne, demandez-lui.",
         M::RequestTo => "Envoyer une demande à {name}",
         M::NoAccount => {
             "{name} n’a pas activé les amis par nom Minecraft. Envoyez-lui un lien d’ami."

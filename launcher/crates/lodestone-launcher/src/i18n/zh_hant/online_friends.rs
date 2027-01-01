@@ -15,6 +15,7 @@ pub fn text(message: M) -> &'static str {
         M::Failed => "無法連線：{error}",
         M::NamePlaceholder => "Minecraft 名稱或好友連結",
         M::NoSuchPlayer => "沒有叫 {name} 的 Minecraft 玩家。",
+        M::NewComputer => "新增了一台電腦。如果覺得可疑，請向對方確認。",
         M::RequestTo => "向 {name} 傳送邀請",
         M::NoAccount => "{name} 還沒有開啟「透過 Minecraft 名稱加好友」。請傳送好友連結。",
         M::Yourself => "這是你自己。",

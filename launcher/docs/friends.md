@@ -52,7 +52,8 @@ in this document (`services/connect/README.md`, "Protocol (v3)" and "Privacy").
   during that exchange. Nothing would show it: the apps trust the service here, as they
   do with who has which account, and ask for safety codes only from friends by link
   (`Friend::by_link`). A new key from an account friend is taken as another computer of
-  theirs, without a notice.
+  theirs, and their row says "Added a new computer" until the person presses OK
+  (`Pairs::new_computers`).
 - Each computer pairs apart, so a friend with two computers has two entries on the list,
   and one row on the page.
 - **Ending the friendship** takes the friend off the friend list, unless a friend link had
@@ -678,7 +679,7 @@ A core registers one **session** with all its records, and waits on one WebSocke
 | The service pretends to be a friend joining | Refused: the hello is signed with the friend's key and tied to the TLS session. |
 | The service, or a later leak of a link, reveals pair secrets | The pair secret comes from an X25519 exchange whose keys are deleted after pairing. |
 | Someone uses the link before Ben | The mailbox takes up to 4 replies and Ana sees them all; comparing safety codes catches the rest. Whoever serves the link page could also see the link. |
-| Whoever runs or breaks into the service puts a key in between two friends by Minecraft name | Not caught: the service is trusted there. Friends by link can compare safety codes. |
+| Whoever runs or breaks into the service puts a key in between two friends by Minecraft name | The service is trusted there. A key put in later shows as "Added a new computer" on the friend's row; one put in when they first pair isn't caught. Friends by link can compare safety codes. |
 | A card or state is replayed elsewhere | Cards sign the link's hash; states sign the receiver's key; seals bind role and context. |
 | A knock is replayed | Refused when more than 10 minutes from the core's clock, or once seen (ids are remembered for 25 minutes, longer than the window, also while the friend host stops and starts, but only while the core runs: just after a core restart a replay can open the knocker's addresses for 2 minutes, and the hello still needs the friend's key). Records carry their issue time. |
 | A stolen core | Its owner retires it in a new state; friends drop it and clear mod trust. It never held pair secrets. |
