@@ -28,6 +28,10 @@ python3 launcher/scripts/dev_loop.py launcher --once            # build, run, an
 - `--png FILE` renders the window offscreen to FILE after each build, and opens the
   picture once. Most image viewers then show each new version. Coding agents can add
   `--no-open` and read the file.
+- The apps' `--screenshot FILE` (which `--png` uses) works in the background: no window
+  appears, there is no Dock icon, and the keyboard focus stays where it was. The window
+  is made hidden and drawn about 30 times a second until the picture is saved
+  (`lodestone-ui/src/offscreen.rs`).
 - Arguments after `--` go to the app: `--locale fr`, `--zoom 1.5`, or the Host's
   screenshot options (`--settings general`, `--tab console`, `--demo`, `--wait 6`).
 - The apps never touch your real data. The launcher uses
