@@ -194,6 +194,11 @@ pub fn apply(scene: &str, servers: &mut Servers, cx: &mut Context<Servers>) {
                     )]),
                 )],
             )];
+            // Alex was added by name; Lou, by link, still has a code to compare
+            let book = &mut list.snapshot.book;
+            if let Some(alex) = book.friends.iter_mut().find(|f| f.key == key(0x11)) {
+                alex.account = alex.player.clone().or_else(|| alex.minecraft().cloned());
+            }
             servers.preview_friend_list(list);
             let players = [
                 ("RobinHood_7", 0xc6),

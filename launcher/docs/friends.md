@@ -48,8 +48,11 @@ in this document (`services/connect/README.md`, "Protocol (v3)" and "Privacy").
   open, they make and answer a friend link by themselves, through the service
   (`account_pairing.rs`), so the friend is on the friend list too; the page shows them as one person
   (`Servers::people`). Addresses stay sealed
-  from the service. It could only learn a pair secret by lying during that exchange, which
-  comparing safety codes shows: these friends start unverified like any other.
+  from the service. It could only learn a pair secret by putting its own key in between
+  during that exchange. Nothing would show it: the apps trust the service here, as they
+  do with who has which account, and ask for safety codes only from friends by link
+  (`Friend::by_link`). A new key from an account friend is taken as another computer of
+  theirs, without a notice.
 - Each computer pairs apart, so a friend with two computers has two entries on the list,
   and one row on the page.
 - **Ending the friendship** takes the friend off the friend list, unless a friend link had
@@ -59,8 +62,8 @@ in this document (`services/connect/README.md`, "Protocol (v3)" and "Privacy").
   paired already, so nothing is made twice, and the friendship by link outlives this one.
 - **Lodestone Host** needs no account: it shares with whoever is on the friend list, so
   these friends show up in an instance's Settings too, with the name they were added by
-  (`Friend::account`, noted only for friends that pairing put on the list). The first
-  share still asks when safety codes weren't compared. The Host doesn't show who is
+  (`Friend::account`, noted only for friends that pairing put on the list). They
+  have no safety code there, and sharing with them doesn't ask first. The Host doesn't show who is
   online, only who is connected to its servers.
 
 ### What of the older system can go
@@ -372,8 +375,8 @@ more, the Host drops the list, looks for the data folder again and opens what it
 It never empties a core because a file is missing. Only a retired identity's list
 empties the core, on purpose: its friendships are over on both sides.
 
-Before the first share with a friend whose safety code wasn't compared, the Host asks
-("Share anyway"), and each friend's safety code is shown beside their name.
+Before the first share with a friend by link whose safety code wasn't compared, the Host
+asks ("Share anyway"), and the codes of friends by link are shown beside their names.
 
 A test copy of the Host doesn't share: when its core's data folder isn't
 `~/.lodestone` and `LODESTONE_LAUNCHER_DATA_DIR` isn't set (a dev bundle, a debug
@@ -675,11 +678,12 @@ A core registers one **session** with all its records, and waits on one WebSocke
 | The service pretends to be a friend joining | Refused: the hello is signed with the friend's key and tied to the TLS session. |
 | The service, or a later leak of a link, reveals pair secrets | The pair secret comes from an X25519 exchange whose keys are deleted after pairing. |
 | Someone uses the link before Ben | The mailbox takes up to 4 replies and Ana sees them all; comparing safety codes catches the rest. Whoever serves the link page could also see the link. |
+| Whoever runs or breaks into the service puts a key in between two friends by Minecraft name | Not caught: the service is trusted there. Friends by link can compare safety codes. |
 | A card or state is replayed elsewhere | Cards sign the link's hash; states sign the receiver's key; seals bind role and context. |
 | A knock is replayed | Refused when more than 10 minutes from the core's clock, or once seen (ids are remembered for 25 minutes, longer than the window, also while the friend host stops and starts, but only while the core runs: just after a core restart a replay can open the knocker's addresses for 2 minutes, and the hello still needs the friend's key). Records carry their issue time. |
 | A stolen core | Its owner retires it in a new state; friends drop it and clear mod trust. It never held pair secrets. |
 | A stolen launcher key | A final retired state, signed with it, tells friends to drop it. Friends take a retired state whatever its number, so the thief can't block it with a state numbered higher; and they refuse states numbered more than a day ahead of when they were issued, or issued more than a day ahead of their clock, so the thief can't block the owner's later states for long either. |
-| A friend takes another friend's name | Names are checked when a friend is added and again whenever a state renames them; the list flags both friends, and the Host shows each friend's safety code. |
+| A friend takes another friend's name | Names are checked when a friend is added and again whenever a state renames them; the list flags both friends, and the Host shows each friend's safety code, or the Minecraft name they were added by. |
 | A removed friend keeps trying | Their records stop, cores that got the new list refuse their key and forget their knocks, and cores don't answer anything without an accepted knock, not even QUIC's version negotiation or stateless resets. Someone sharing an address with a friend who knocked does get a handshake, but not past the hello. |
 | Someone scans for cores | Nothing comes back from a core's friend port without an accepted knock: its datagrams never reach QUIC. |
 | A friend floods a core | Per friend: 2 sprays and 2 knocks' addresses, 256 remembered knocks, 4 connections (counting those still in their handshake). Per connection: 10 seconds to say hello and for each stream's header, 8 headers read at once. The core probes only addresses someone else can be at, and takes at most 64 KiB and 16 knocks a message from the service. The service rate-limits per address. |

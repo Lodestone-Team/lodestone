@@ -372,7 +372,7 @@
   const GAMES = { vanilla: "Minecraft", fabric: "Fabric (Minecraft)", paper: "Paper (Minecraft)" };
   const FRIENDS = [
     { name: "Alex", code: "K7Q2-M9XD-4TRW-H3BE", mc: "Alex_mc", shared: true, connected: true },
-    { name: "Jordan", code: "P3VA-8NQE-2WZT-K5MC", mc: "Jordan_mc" },
+    { name: "Jordan", account: "Jordan_mc", mc: "Jordan_mc" },
     { name: "Sam", code: "D6HR-T1XB-9QJE-W4NA", mc: "Sam_mc", unverified: true },
   ];
   const coreName = () => st().coreKind === "remote" ? "Home server" : "peter's Lodestone Core";
@@ -657,9 +657,9 @@
         const on = f.shared;
         const kids = [h("div.hx-srow.hx-col", { style: { gap: "4px" } },
           h("div.hx-between", check(on, I("FriendsShareWith", { name: f.name }), () => { if (f.unverified) X.set("friends", "confirm") }),
-            h("div.hx-flex", h("span.hx-mono.hx-muted.hx-small", tx(f.code)), f.connected ? tag(I("FriendsConnected"), "green") : null, f.unverified ? tag(I("FriendsNotVerified"), "yellow") : null)),
+            h("div.hx-flex", f.code ? h("span.hx-mono.hx-muted.hx-small", tx(f.code)) : tag(I("FriendsAccount", { name: f.account })), f.connected ? tag(I("FriendsConnected"), "green") : null, f.unverified ? tag(I("FriendsNotVerified"), "yellow") : null)),
           h("div.hx-muted.hx-small", { style: { paddingLeft: "28px" } }, I("FriendsMinecraft", { names: f.mc })))];
-        if (f.unverified && s.friends === "confirm" && inSettings) kids.push(h("div.hx-srow.hx-confirm", h("div.hx-st", I("FriendsConfirmUnverified", { name: f.name })), h("div.hx-sc", btn(I("FriendsShareAnyway"), { sm: true, on: () => X.set("friends", "shared") }), btn(I("FriendsCancel"), { sm: true, on: () => X.set("friends", "shared") }))));
+        if (f.unverified && s.friends === "confirm" && inSettings) kids.push(h("div.hx-srow.hx-confirm", h("div.hx-st", I("FriendsConfirmUnverified")), h("div.hx-sc", btn(I("FriendsShareAnyway"), { sm: true, on: () => X.set("friends", "shared") }), btn(I("FriendsCancel"), { sm: true, on: () => X.set("friends", "shared") }))));
         return kids;
       }));
   }

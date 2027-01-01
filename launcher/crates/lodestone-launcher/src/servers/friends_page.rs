@@ -758,9 +758,10 @@ impl Servers {
                 )),
             );
         }
-        // each of their computers has a code of its own
-        for (i, friend) in person.friends.iter().enumerate() {
-            let label = if person.friends.len() > 1 {
+        // each computer added with a link has a code of its own
+        let by_link: Vec<_> = person.friends.iter().filter(|f| f.by_link()).collect();
+        for (i, friend) in by_link.iter().enumerate() {
+            let label = if by_link.len() > 1 {
                 format!("{} {}", t(L::CompareCodes), i + 1)
             } else {
                 t(L::CompareCodes).to_string()
@@ -979,12 +980,15 @@ pub(super) fn settings_dialog(
         );
     }
 
+    // codes are only for friends by link
+    let by_link = book.friends.iter().any(|f| f.by_link())
+        || book.links.iter().any(|l| !online.is_pairing_link(&l.code));
     dialog.child(
         div()
             .flex()
             .flex_col()
             .gap_4()
-            .when(!list.snapshot.safety_code.is_empty(), |this| {
+            .when(!list.snapshot.safety_code.is_empty() && by_link, |this| {
                 this.child(div().flex().child(code_box(
                     "friend-list-safety-code",
                     t(L::YourSafetyCode),

@@ -22,8 +22,8 @@
 //!   for the data folder again and opens what it finds. Only a list whose identity was
 //!   retired empties the core, on purpose.
 //! - **Nothing is shared by default.** A friend sees an instance only once it's ticked
-//!   for them, and the first tick for a friend whose safety code wasn't compared asks
-//!   first.
+//!   for them, and the first tick for a friend added with a link, whose safety code
+//!   wasn't compared, asks first.
 //! - A test copy (its core's data folder isn't the usual one, or the launcher's is
 //!   `LODESTONE_LAUNCHER_DATA_DIR` while the core's is the usual one) has sharing off
 //!   ([`sharing_allowed`]), so it never syncs a real friend list into a test core, or a
@@ -99,13 +99,21 @@ pub struct FriendRow {
     pub name: String,
     /// The two compared safety codes.
     pub verified: bool,
-    /// Their safety code, so a friend named like another can be told apart.
-    pub safety_code: String,
+    /// Their safety code, for a friend added with a link, so one named like another can
+    /// be told apart. One added by name shows that name instead.
+    pub safety_code: Option<String>,
     /// Their Minecraft accounts, as their state lists them: put on a server's
     /// whitelist when it's shared with them ([`crate::whitelist`]).
     pub players: Vec<StatePlayer>,
     /// The Minecraft name they were added by, when they weren't added with a link.
     pub account: Option<String>,
+}
+
+impl FriendRow {
+    /// Their code is still to be compared: the first share asks.
+    pub fn unverified(&self) -> bool {
+        self.safety_code.is_some() && !self.verified
+    }
 }
 
 /// The friends things can be shared with: active and not hidden (a hidden friend is
@@ -119,7 +127,7 @@ pub fn listed(book: &Book) -> Vec<FriendRow> {
             key: f.key.clone(),
             name: f.display_name().to_string(),
             verified: f.verified,
-            safety_code: f.safety_code(),
+            safety_code: f.by_link().then(|| f.safety_code()),
             players: f
                 .state
                 .as_ref()
@@ -343,7 +351,7 @@ pub struct FriendSharing {
     pub synced: bool,
     /// Ticks being saved, by (friend, instance), with the value shown meanwhile.
     pub pending: HashMap<(String, String), bool>,
-    /// A first share with a friend whose safety code wasn't compared, waiting for the
+    /// A first share with a friend by link whose safety code wasn't compared, waiting for the
     /// person to confirm: (friend, instance).
     pub confirm: Option<(String, String)>,
     /// This core's friend certificate was retired (here or in the Launcher): friends
@@ -555,10 +563,10 @@ impl FriendSharing {
     }
 
     /// Shares `instance` with the friend `key`, or stops (a tick in the instance's
-    /// Settings). The first share with a friend whose safety code wasn't compared waits
+    /// Settings). The first share with a friend by link whose code wasn't compared waits
     /// for the person to confirm ([`Self::confirm`]).
     pub fn set_shared(&mut self, key: &str, instance: &str, share: bool, cx: &mut Context<Self>) {
-        let unverified = self.rows.iter().any(|r| r.key == key && !r.verified);
+        let unverified = self.rows.iter().any(|r| r.key == key && r.unverified());
         if share && unverified && !shares_anything(self.core.as_ref(), key) {
             self.confirm = Some((key.to_string(), instance.to_string()));
             cx.notify();
@@ -978,7 +986,7 @@ impl FriendSharing {
     }
 
     /// Sample states for the development screenshots: `none`, `loading`, `off`,
-    /// `retired`, `shared` (three friends, one not verified, one connected, `instance`
+    /// `retired`, `shared` (three friends, one not verified, one added by name, one connected, `instance`
     /// shared with two), `confirm` (the same, asking before sharing with the friend
     /// not verified), `renew` (the same, confirming "Retire this core's certificate"),
     /// `certificate` (its certificate retired, a new one offered), `certificate-manual`
@@ -998,13 +1006,13 @@ impl FriendSharing {
             key: key(c),
             name: name.into(),
             verified,
-            safety_code: code.into(),
+            safety_code: (c != 'b').then(|| code.into()),
             players: vec![StatePlayer {
                 name: format!("{name}_mc"),
                 uuid: [c as u8; 16],
                 offline: false,
             }],
-            account: (c == 'c').then(|| format!("{name}_mc")),
+            account: (c == 'b').then(|| format!("{name}_mc")),
         };
         let friend = |c: char, name: &str, shared: bool, connected: bool| CoreFriend {
             key: key(c),

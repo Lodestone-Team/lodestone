@@ -12,8 +12,10 @@
 //!
 //! The secret comes from a key exchange, so a service that only passes messages on, or
 //! someone who reads them later, can't work it out. A service that lies during the
-//! exchange could, as whoever delivers a friend link can: comparing safety codes shows
-//! it, which is why these friends start as not verified too.
+//! exchange could put its own key in between, as whoever delivers a friend link can. The
+//! apps trust the service with that for friends added by name, as with who has which
+//! account, and ask for safety codes only from friends by link
+//! ([`crate::friend_list::Friend::by_link`]).
 
 use serde::{Deserialize, Serialize};
 

@@ -241,7 +241,7 @@ crate::i18n::messages! {
         FriendsLoading = "Loading your friends…",
         /// A checkbox; {name} is the friend's name.
         FriendsShareWith = "Share this server",
-        /// The two haven't compared safety codes in Lodestone Launcher.
+        /// A friend added with a link: the two haven't compared safety codes in Lodestone Launcher.
         FriendsNotVerified = "Not verified",
         /// Under a friend to share with: {names} are their Minecraft accounts.
         FriendsMinecraft = "Added to the whitelist when you share, if the server has it on.",
@@ -267,8 +267,6 @@ crate::i18n::messages! {
         FriendsOffHint = "Its core or its friend list is in a test folder, and the other isn't, so your real friends never reach a test core. To test sharing, set both LODESTONE_PATH and LODESTONE_LAUNCHER_DATA_DIR to test folders.",
         /// Before the first share with a friend whose safety code wasn't compared; {name} is their name.
         FriendsConfirmUnverified = "You haven’t compared safety codes with this friend yet, so you can’t be sure it’s really them: someone else could have answered your friend link. Compare codes in Lodestone Launcher first, or share anyway.",
-        /// The same, for a friend added by Minecraft name. {name} is that name.
-        FriendsConfirmAccount = "You added this friend as {name}, whose Minecraft account Lodestone’s server checked. You haven’t compared safety codes, which is the only proof that doesn’t rely on that server. Compare codes in Lodestone Launcher first, or share anyway.",
         /// Beside a friend added by Minecraft name in Lodestone Launcher.
         FriendsAccount = "Added as {name}",
         FriendsShareAnyway = "Share anyway",

@@ -195,6 +195,13 @@ impl Friend {
         self.nickname.as_deref().unwrap_or(&self.name)
     }
 
+    /// Whether a link made them a friend, not their Minecraft name: then only comparing
+    /// safety codes shows that nobody came between. The service checked the account of
+    /// one added by name, so the apps don't ask for codes there.
+    pub fn by_link(&self) -> bool {
+        self.account.is_none()
+    }
+
     pub fn safety_code(&self) -> String {
         self.public_key()
             .map(|key| key.safety_code())

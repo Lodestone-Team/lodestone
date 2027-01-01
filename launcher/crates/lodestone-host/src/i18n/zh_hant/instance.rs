@@ -245,9 +245,6 @@ pub fn text(message: M) -> &'static str {
         M::FriendsConfirmUnverified => {
             "你還沒有和這位好友核對安全碼，所以無法確定真的是對方：其他人也可能回應了你的好友連結。請先在 Lodestone Launcher 中核對安全碼，或者仍然分享。"
         }
-        M::FriendsConfirmAccount => {
-            "你以 {name} 新增了這位好友，Lodestone 的伺服器驗證過其 Minecraft 帳號。你還沒有核對安全碼，而這是唯一不依賴該伺服器的證明。請先在 Lodestone Launcher 中核對安全碼，或者仍然分享。"
-        }
         M::FriendsAccount => "新增時的名稱：{name}",
         M::FriendsShareAnyway => "仍然共享",
         M::FriendsCertificate => "此核心的好友憑證",

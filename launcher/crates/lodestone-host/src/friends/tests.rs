@@ -247,8 +247,17 @@ fn rows_carry_safety_codes_and_unverified_shares_ask_first() {
         .public()
         .to_hex();
     let rows = listed(&book("Me", vec![alex.clone()]));
-    assert_eq!(rows[0].safety_code, alex.safety_code());
-    assert_eq!(rows[0].safety_code.len(), 19);
+    assert_eq!(rows[0].safety_code, Some(alex.safety_code()));
+    assert_eq!(alex.safety_code().len(), 19);
+    assert!(rows[0].unverified());
+    alex.verified = true;
+    assert!(!listed(&book("Me", vec![alex.clone()]))[0].unverified());
+    // one added by name has no code to compare
+    alex.verified = false;
+    alex.account = Some(account("Alex_mc"));
+    let rows = listed(&book("Me", vec![alex]));
+    assert_eq!(rows[0].safety_code, None);
+    assert!(!rows[0].unverified());
     let current = core(vec![('b', vec!["one"], false)]);
     assert!(shares_anything(Some(&current), &key('b')));
     assert!(!shares_anything(Some(&current), &key('a')));

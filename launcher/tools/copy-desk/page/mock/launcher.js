@@ -797,7 +797,7 @@
   function friendRows(ctx, st) {
     const fmenu = (n, more = {}) => h("div", { style: { position: "relative" } }, iconBtn("dots", toggleMenu("friend-" + n)), ui.menu === "friend-" + n ? menu([
       more.request ? { label: of("RequestTo", { name: n }), icon: "user" } : null,
-      { label: more.verified ? [fl("CompareCodes"), " ", h("span.lx-muted", fl("Verified"))] : fl("CompareCodes"), icon: "shield", on: () => { ui.menu = null; ctx.open("verify") } }, { label: cm("Rename"), icon: "pencil", on: () => { ui.menu = null; ctx.open("renameFriend") } },
+      more.byName ? null : { label: more.verified ? [fl("CompareCodes"), " ", h("span.lx-muted", fl("Verified"))] : fl("CompareCodes"), icon: "shield", on: () => { ui.menu = null; ctx.open("verify") } }, { label: cm("Rename"), icon: "pencil", on: () => { ui.menu = null; ctx.open("renameFriend") } },
       { label: more.hidden ? fl("StopHiding") : fl("HideFromThem"), icon: "eye" }, { label: fl("RemoveFriend"), icon: "trash", danger: true, on: () => { ui.menu = null; ctx.open("removeFriend") } },
       { label: of("Block"), icon: "x", danger: true }].filter(Boolean), "lx-rmenu") : null);
     const rows = [];
@@ -805,7 +805,7 @@
       friendRow(ic("user"), [tx("Alex"), " ", h("span.lx-muted", fl("SaysPlaysAs", { name: "AlexCrafts" }))], [h("div", fl("ReplyFrom")), h("div", fl("SafetyCodeIs", { code: "P4XN-7TQE-K2MW-9RBD" }))], gbtn(fl("Ignore")), pbtn(fl("Accept"))),
       h("div", { style: { padding: "0 18px 12px" } }, note(flp("AnsweredTimes", { count: 2 }), "warn"), h("div", { style: { color: "var(--yellow)" } }, fl("SameName", { names: "Alex" }))));
     rows.push(friendRow(ic("user"), tx("RobinHood_7"), of("WantsToBeFriends"), gbtn(of("Decline")), pbtn(of("Accept"))),
-      friendRow(dot("on"), tx("Alex"), [of("Online"), sep(), tx("Alex's PC")], gbtn(fl("Servers")), fmenu("Alex", { verified: true })),
+      friendRow(dot("on"), tx("Alex"), [of("Online"), sep(), tx("Alex's PC")], gbtn(fl("Servers")), fmenu("Alex", { byName: true })),
       h("div", { style: { padding: "6px 18px 12px 46px", background: "var(--g875)" } },
         h("div.lx-srvrow", { style: { padding: "6px 0" } }, dot("on"), h("div.lx-grow", h("div", tx("Creative build")), h("div.lx-row-s", tx("1.21.4"), sep(), svp("Players", { count: 3 }))), pbtn(sv("Play"), () => ctx.open("joinFriend"))),
         h("div.lx-srvrow", { style: { padding: "6px 0" } }, dot("on"), h("div.lx-grow", h("div", tx("Alex - Island "), badge(fl("OpenNow"), "green")), h("div.lx-row-s", fl("LanNeedsMicrosoft"), " ", fl("LanModded"))), pbtn(sv("Play"), () => ctx.open("joinFriend"))),
@@ -814,7 +814,7 @@
       friendRow(dot("off"), [tx("Sammy"), " ", h("span.lx-muted", tx("Sam"))], fl("NotSharingNow"), fmenu("Sam", { request: true })),
       friendRow(dot("off"), tx("Robin"), fl("WaitingToConfirm"), fmenu("Robin")),
       friendRow(dot("off"), tx("Jo"), [of("Offline"), sep(), fl("Hidden")], fmenu("Jo", { hidden: true })),
-      friendRow(dot("off"), tx("Kim"), fl("Retired"), fmenu("Kim")),
+      friendRow(dot("off"), tx("Kim"), fl("Retired"), fmenu("Kim", { verified: true })),
       friendRow(ic("user"), tx("JoJo"), of("Waiting"), gbtn(of("CancelRequest"))));
     if (st === "linkWaiting") rows.push(friendRow(ic("link"), fl("FriendLink"), fl("LinkExpires", { time: "Tomorrow at 14:05" }), gbtn(fl("CancelLink"))));
     if (st === "list") rows.push(h("div", { style: { padding: "4px 18px 10px" } }, note([h("b", fl("RefreshProblem")), h("div", tx("Sam: timed out"))], "warn")));

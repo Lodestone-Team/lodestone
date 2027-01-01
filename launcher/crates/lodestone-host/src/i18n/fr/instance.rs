@@ -289,9 +289,6 @@ pub fn text(message: M) -> &'static str {
         M::FriendsConfirmUnverified => {
             "Vous n’avez pas encore comparé les codes de sécurité avec cet ami, vous ne pouvez donc pas être sûr que c’est bien lui : quelqu’un d’autre a pu répondre à votre lien d’ami. Comparez d’abord les codes dans Lodestone Launcher, ou partagez quand même."
         }
-        M::FriendsConfirmAccount => {
-            "Vous avez ajouté cet ami sous le nom {name}, dont le compte Minecraft a été vérifié par le serveur de Lodestone. Vous n’avez pas comparé les codes de sécurité, la seule preuve qui ne dépend pas de ce serveur. Comparez d’abord les codes dans Lodestone Launcher, ou partagez quand même."
-        }
         M::FriendsAccount => "Ajouté comme {name}",
         M::FriendsShareAnyway => "Partager quand même",
         M::FriendsCertificate => "Certificat d’ami de ce core",

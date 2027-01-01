@@ -92,6 +92,7 @@ fn friend_json(friend: &Friend, servers: &Servers) -> Value {
         "online": list.online(friend),
         "cores": cores,
         "same_name_as": list.snapshot.name_clashes.get(&friend.key).cloned().unwrap_or_default(),
+        "added_by_name": !friend.by_link(),
         "minecraft": minecraft_json(friend.minecraft()),
     })
 }
